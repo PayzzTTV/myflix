@@ -5,6 +5,18 @@ import { join } from 'node:path'
 import { IPC, type ContextMenuItem } from '@shared/api'
 import type { Correction, FileCorrection, PlayTarget, ShowCorrection, ShowPrefsPatch } from '@shared/types'
 import type { EndActions } from './library/endActions'
+import { TmdbError, type TmdbClient } from './tmdb/client'
+import { clearTmdbKey, looksLikeTmdbKey, saveTmdbKey } from './tmdb/key'
+import type { MetadataService } from './tmdb/metadata'
+
+export interface TmdbDeps {
+  metadata: MetadataService
+  client: TmdbClient
+  /** updates the key used by the client (null = removed) */
+  setKey: (key: string | null) => void
+}
+
+const EXTERNAL_WHITELIST = /^https:\/\/(www\.)?themoviedb\.org\//
 import type { DB } from './db'
 import { VIDEO_EXTENSIONS } from './library/parser'
 import { foldersFromPicks, type LibraryService } from './library/service'
@@ -134,7 +146,7 @@ if [ -x /opt/homebrew/bin/brew ]; then BREW=/opt/homebrew/bin/brew; elif [ -x /u
 "$BREW" install mpv && echo && echo "✅ mpv est installé. Tu peux fermer cette fenêtre et revenir dans Myflix."
 `
 
-export function registerIpc(db: DB, library: LibraryService, player: PlayerController, endActions: EndActions): void {
+export function registerIpc(db: DB, library: LibraryService, player: PlayerController, endActions: EndActions, tmdb: TmdbDeps): void {
   ipcMain.handle(IPC.settingsGet, () => loadSettings(db))
   ipcMain.handle(IPC.settingsSet, (_e, patch: unknown) => saveSettings(db, patch))
 
@@ -199,6 +211,47 @@ export function registerIpc(db: DB, library: LibraryService, player: PlayerContr
   ipcMain.handle(IPC.trashState, () => endActions.state)
   ipcMain.handle(IPC.trashUndo, () => endActions.undo())
   ipcMain.handle(IPC.trashDismiss, () => endActions.dismissNotice())
+  ipcMain.handle(IPC.tmdbStatus, () => tmdb.metadata.status)
+  ipcMain.handle(IPC.tmdbSetKey, async (_e, raw: unknown) => {
+    const key = typeof raw === 'string' ? raw.trim() : ''
+    if (!looksLikeTmdbKey(key)) {
+      throw new Error('Ce n’est pas une clé TMDB. Copie la « Clé d’API » (32 caractères) ou le « Jeton d’accès en lecture » depuis themoviedb.org.')
+    }
+    tmdb.setKey(key)
+    try {
+      await tmdb.client.get('/configuration', {}, 0) // validates the key
+    } catch (err) {
+      tmdb.setKey(null)
+      if (err instanceof TmdbError && err.kind === 'offline') throw new Error('Impossible de joindre TMDB pour vérifier la clé. Vérifie ta connexion.')
+      throw new Error('TMDB refuse cette clé. Vérifie que tu as copié la bonne.')
+    }
+    saveTmdbKey(db, key)
+    void tmdb.metadata.sync()
+    return tmdb.metadata.status
+  })
+  ipcMain.handle(IPC.tmdbClearKey, () => {
+    clearTmdbKey(db)
+    tmdb.setKey(null)
+    return tmdb.metadata.status
+  })
+  ipcMain.handle(IPC.tmdbRefresh, () => tmdb.metadata.sync(true))
+  ipcMain.handle(IPC.tmdbSearch, (_e, kind: unknown, query: unknown, year: unknown) => {
+    if ((kind !== 'tv' && kind !== 'movie') || !isStr(query, 200)) throw new Error('Recherche invalide.')
+    const y = year === null || year === undefined ? null : isInt(year, 1880, 2100) ? year : null
+    return tmdb.metadata.search(kind, query.trim(), y)
+  })
+  ipcMain.handle(IPC.tmdbSetMatch, (_e, itemKey: unknown, tmdbId: unknown) => {
+    if (!isStr(itemKey, 300)) throw new Error('Élément invalide.')
+    const item = library.metaItems().find((i) => i.key === itemKey)
+    if (!item) throw new Error('Cet élément n’est plus dans la bibliothèque.')
+    if (tmdbId === 'auto') return tmdb.metadata.resetMatch(item)
+    if (tmdbId !== null && !isInt(tmdbId, 1, 100_000_000)) throw new Error('Identifiant TMDB invalide.')
+    return tmdb.metadata.setMatch(item, tmdbId)
+  })
+  ipcMain.handle(IPC.openExternal, (_e, url: unknown) => {
+    if (typeof url !== 'string' || !EXTERNAL_WHITELIST.test(url)) throw new Error('Lien non autorisé.')
+    return shell.openExternal(url)
+  })
   ipcMain.handle(IPC.trashFolder, (_e, id: unknown, trash: unknown) => {
     if (!isInt(id, 1, Number.MAX_SAFE_INTEGER) || typeof trash !== 'boolean') throw new Error('Paramètres invalides.')
     return endActions.answerFolder(id, trash)

@@ -21,6 +21,8 @@ export interface AppSettings {
   alwaysVOWithFrSubs: boolean
   /** Files smaller than this (MB) are ignored unless alone in their folder */
   minFileSizeMB: number
+  /** the "add a TMDB key" banner was closed */
+  tmdbBannerDismissed: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -32,7 +34,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   subtitlePref: 'fr',
   forcedSubsOnlyWithVF: true,
   alwaysVOWithFrSubs: false,
-  minFileSizeMB: 50
+  minFileSizeMB: 50,
+  tmdbBannerDismissed: false
 }
 
 /** Intro (opening credits) markers, set once and reused for the whole show. */
@@ -132,6 +135,48 @@ export interface FileInfo {
   preferred: boolean
 }
 
+/** Show / movie details from TMDB (images are TMDB paths, served from the local cache). */
+export interface ItemMeta {
+  tmdbId: number
+  title: string
+  originalTitle: string | null
+  overview: string | null
+  year: number | null
+  genres: string[]
+  /** TMDB average, 0..10 */
+  rating: number | null
+  poster: string | null
+  backdrop: string | null
+  /** minutes: movie length, or usual episode length */
+  runtime: number | null
+}
+
+export interface EpisodeMeta {
+  title: string | null
+  overview: string | null
+  still: string | null
+  runtime: number | null
+  airDate: string | null
+}
+
+/** A TMDB search result offered in « Ce n’est pas la bonne série ? » */
+export interface MetaCandidate {
+  tmdbId: number
+  title: string
+  originalTitle: string | null
+  year: number | null
+  overview: string | null
+  poster: string | null
+}
+
+export interface TmdbStatus {
+  hasKey: boolean
+  /** items still waiting for their details */
+  pending: number
+  /** last problem worth showing (bad key, offline…) */
+  error: string | null
+}
+
 export interface EpisodeItem {
   id: number
   showKey: string
@@ -146,6 +191,7 @@ export interface EpisodeItem {
   files: FileInfo[]
   /** at least one copy is playable right now */
   available: boolean
+  meta: EpisodeMeta | null
 }
 
 export interface NextUp {
@@ -170,6 +216,11 @@ export interface ShowSummary {
   lastPlayedAt: number | null
   next: NextUp | null
   prefs: ShowPrefs
+  meta: ItemMeta | null
+  /** the user chose « aucune correspondance » on TMDB */
+  metaUnlinked: boolean
+  /** title read from the file names (used to search TMDB) */
+  fileTitle: string
 }
 
 export interface ShowDetail extends ShowSummary {
@@ -189,6 +240,9 @@ export interface MovieSummary {
   available: boolean
   files: FileInfo[]
   needsReview: boolean
+  meta: ItemMeta | null
+  metaUnlinked: boolean
+  fileTitle: string
 }
 
 export interface ReviewItem {

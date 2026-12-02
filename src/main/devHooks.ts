@@ -144,3 +144,60 @@ export async function smokeEnd(library: LibraryService, player: PlayerController
   player.stop()
   await wait(2000)
 }
+
+/**
+ * MYFLIX_TMDB_FAKE=dir (dev only): answers like TMDB without any network, images
+ * read from `dir` (poster.jpg, backdrop.jpg, still.jpg). To check the UI without a key.
+ */
+export function fakeTmdb(dir: string): {
+  fetch: (url: string) => Promise<{ status: number; headers: { get(): null }; json(): Promise<unknown> }>
+  fetchImage: (url: string) => Promise<{ ok: boolean; status: number; arrayBuffer(): Promise<ArrayBuffer> }>
+} {
+  const ok = (body: unknown): { status: number; headers: { get(): null }; json(): Promise<unknown> } => ({ status: 200, headers: { get: () => null }, json: async () => body })
+  const idOf = (s: string): number => 1000 + [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100000, 7)
+  return {
+    fetch: async (url) => {
+      const u = new URL(url)
+      const p = u.pathname.replace(/^\/3/, '')
+      const q = u.searchParams.get('query') ?? ''
+      if (p === '/configuration') return ok({})
+      if (p === '/search/tv' || p === '/search/movie') {
+        return ok({ results: [{ id: idOf(q), name: q, title: q, first_air_date: '2010-01-01', release_date: '2010-01-01', overview: `Résumé de ${q} (faux TMDB).`, poster_path: '/poster.jpg', popularity: 10 }] })
+      }
+      const season = /^\/tv\/(\d+)\/season\/(\d+)$/.exec(p)
+      if (season) {
+        return ok({
+          season_number: Number(season[2]),
+          episodes: Array.from({ length: 30 }, (_, i) => ({ episode_number: i + 1, name: `Titre officiel ${i + 1}`, overview: `Ce qui se passe dans l’épisode ${i + 1}.`, still_path: '/still.jpg', runtime: 22 }))
+        })
+      }
+      const details = /^\/(tv|movie)\/(\d+)$/.exec(p)
+      if (details) {
+        return ok({
+          id: Number(details[2]),
+          name: 'Test Show',
+          title: 'Test Show',
+          overview: 'Une série de test pour vérifier l’affichage des fiches : affiche, fond, résumé, genres et note viennent du faux TMDB local.',
+          genres: [{ id: 1, name: 'Comédie' }, { id: 2, name: 'Drame' }],
+          vote_average: 7.84,
+          vote_count: 120,
+          first_air_date: '2010-01-01',
+          poster_path: '/poster.jpg',
+          backdrop_path: '/backdrop.jpg',
+          episode_run_time: [22]
+        })
+      }
+      return { status: 404, headers: { get: () => null }, json: async () => ({}) }
+    },
+    fetchImage: async (url) => {
+      const { readFile } = await import('node:fs/promises')
+      const name = url.split('/').pop()!
+      try {
+        const buf = await readFile(`${dir}/${name}`)
+        return { ok: true, status: 200, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer }
+      } catch {
+        return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }
+      }
+    }
+  }
+}

@@ -13,6 +13,7 @@ export function Card({ item, wide = false }: { item: Item; wide?: boolean }): Re
   const offline = item.type === 'show' ? item.show.offline : item.movie.offline
   const review = item.type === 'show' ? item.show.needsReview : item.movie.needsReview
   const next = item.type === 'show' ? item.show.next : null
+  const meta = item.type === 'show' ? item.show.meta : item.movie.meta
   const sub =
     item.type === 'show'
       ? wide && next
@@ -28,7 +29,7 @@ export function Card({ item, wide = false }: { item: Item; wide?: boolean }): Re
       aria-label={`${title}${offline ? ', disque non connecté' : ''}`}
     >
       <div className="card-art">
-        <GeneratedArt title={title} year={wide ? null : year} shape={wide ? 'wide' : 'poster'} />
+        <GeneratedArt title={title} year={wide ? null : year} shape={wide ? 'wide' : 'poster'} image={wide ? meta?.backdrop : meta?.poster} size={wide ? 'w780' : 'w342'} />
         {offline && <span className="flag flag-off">Disque non connecté</span>}
         {!offline && review && <span className="flag flag-review">À vérifier</span>}
         {status === 'watched' && <span className="seen-dot" title="Vu" />}

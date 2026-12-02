@@ -49,6 +49,7 @@ code { font-size: 13px; background: var(--fauteuil); padding: 1px 6px; border-ra
   display: flex; align-items: center; gap: 28px;
   padding: 0 24px 0 92px; /* room for the traffic lights */
   background: var(--salle);
+  transition: background-color 0.25s ease;
   -webkit-app-region: drag;
 }
 .topbar-over { background: linear-gradient(to bottom, rgb(20 17 15 / 0.92), rgb(20 17 15 / 0)); }
@@ -99,6 +100,8 @@ main.main-over { top: 0; }
 .btn-quiet:hover { color: var(--ecran); background: rgb(255 255 255 / 0.06); }
 .link { background: none; border: 0; padding: 0; color: var(--penombre); font-weight: 500; }
 .link:hover { color: var(--projecteur); }
+.link-accent { color: var(--projecteur); font-weight: 600; }
+.link-accent:hover { text-decoration: underline; }
 .play-glyph { width: 0; height: 0; border-style: solid; border-width: 7px 0 7px 11px; border-color: transparent transparent transparent currentColor; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
@@ -110,7 +113,7 @@ main.main-over { top: 0; }
 
 /* ---------------------------------------------------------------- generated art */
 .art {
-  position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+  position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end;
   padding: 10% 9%;
   background:
     radial-gradient(120% 70% at 85% 0%, var(--art-a), transparent 70%),
@@ -131,6 +134,9 @@ main.main-over { top: 0; }
 .art-long .art-title { font-size: clamp(14px, 1.6vw, 23px); }
 .art-wide .art-title { font-size: clamp(16px, 1.7vw, 24px); }
 .art-year { margin-top: 6px; font: 600 12px var(--text); opacity: 0.7; }
+.art-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 260ms ease; z-index: 1; }
+.art-loaded .art-img { opacity: 1; }
+.art-loaded::after { z-index: 2; }
 
 /* ---------------------------------------------------------------- hero */
 .hero { position: relative; height: min(64vh, 620px); min-height: 380px; display: flex; align-items: flex-end; }
@@ -312,3 +318,38 @@ select { background: var(--rideau); border: 1px solid var(--fauteuil-hi); border
 .player-time { color: var(--penombre); font-variant-numeric: tabular-nums; font-size: 13px; }
 .player-note { color: var(--projecteur); font-size: 13px; }
 .player-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--projecteur); transition: width 1s linear; }
+
+/* ---------------------------------------------------------------- TMDB */
+.hero-overview { margin: -8px 0 22px; max-width: 62ch; color: var(--ecran); opacity: 0.85; font-size: 15.5px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.detail-overview { margin: -6px 0 20px; max-width: 68ch; line-height: 1.55; color: var(--ecran); opacity: 0.88; }
+.rating { color: var(--projecteur); font-weight: 600; }
+.ep-still { flex: none; width: 140px; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--fauteuil); }
+.ep-still img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ep-row.is-watched .ep-still { opacity: 0.55; }
+.ep-overview { color: var(--penombre); font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; max-width: 90ch; }
+
+.banner { display: flex; align-items: center; gap: 14px; margin: 0 var(--gutter) 18px; padding: 10px 14px 10px 16px; border-radius: 10px; background: var(--rideau); color: var(--penombre); font-size: 14px; }
+.banner span { flex: 1; }
+.banner-close { border: 0; background: none; color: var(--penombre); font-size: 20px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+.banner-close:hover { color: var(--ecran); background: rgb(255 255 255 / 0.06); }
+
+.steps { margin: 0 0 14px; padding-left: 22px; color: var(--penombre); line-height: 1.7; }
+.key-form { display: flex; gap: 10px; max-width: 520px; margin-bottom: 10px; }
+.key-form input, .match-search input {
+  flex: 1; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--fauteuil-hi);
+  background: var(--salle); color: var(--ecran); font-size: 15px; outline: none; user-select: text;
+}
+.key-form input:focus, .match-search input:focus { border-color: var(--projecteur); }
+
+.sheet:has(.match-list) { width: min(680px, calc(100vw - 48px)); }
+.match-search { display: flex; gap: 10px; margin-bottom: 14px; }
+.match-list { list-style: none; margin: 0; padding: 0; max-height: min(52vh, 460px); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.match-item { display: flex; gap: 14px; width: 100%; padding: 8px; border: 0; border-radius: 9px; background: none; text-align: left; align-items: flex-start; }
+.match-item:hover, .match-item:focus-visible { background: var(--fauteuil); }
+.match-item.on { background: rgb(240 169 59 / 0.12); }
+.match-poster { flex: none; width: 56px; border-radius: 5px; padding: 6px; }
+.match-poster .art-title { font-size: 9px; }
+.match-poster .art-year { display: none; }
+.match-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 14px; }
+.match-overview { color: var(--penombre); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.match-hint { margin: 10px 0 0; font-size: 13px; }

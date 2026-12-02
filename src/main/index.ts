@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, Menu, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeTheme, protocol, shell } from 'electron'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EVENTS } from '@shared/api'
 import { openDatabase, type DB } from './db'
@@ -9,9 +10,15 @@ import { loadSettings, saveSettings } from './settings'
 import { EndActions } from './library/endActions'
 import { annexOnlyContent, leftoverFolder } from './library/cleanup'
 import { moveToTrash, restoreFromTrash, revealInTrash } from './platform/trash'
-import { applyDevUserData, runDevHooks } from './devHooks'
+import { TmdbClient } from './tmdb/client'
+import { ImageCache } from './tmdb/images'
+import { loadTmdbKey } from './tmdb/key'
+import { dbMetaStore, dbResponseCache, MetadataService, readItemMetas } from './tmdb/metadata'
+import { applyDevUserData, fakeTmdb, runDevHooks } from './devHooks'
 
 app.setName('Myflix')
+// Local artwork cache served to the UI (a protocol handler, not a network port).
+protocol.registerSchemesAsPrivileged([{ scheme: 'myflix-img', privileges: { standard: true, secure: true } }])
 if (app.isPackaged) process.env.MYFLIX_PACKAGED = '1'
 applyDevUserData()
 
@@ -20,6 +27,7 @@ let db: DB | null = null
 let library: LibraryService | null = null
 let player: PlayerController | null = null
 let endActions: EndActions | null = null
+let metadata: MetadataService | null = null
 
 function resourcePath(...parts: string[]): string {
   return app.isPackaged ? join(process.resourcesPath, ...parts) : join(app.getAppPath(), 'resources', ...parts)
@@ -141,6 +149,11 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.themeSource = 'dark'
     db = openDatabase(join(app.getPath('userData'), 'myflix.db'))
     const database = db
+    app.setAboutPanelOptions({
+      applicationName: 'Myflix',
+      credits:
+        'Affiches, résumés et titres : TMDB (themoviedb.org).\nCe produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.'
+    })
     library = new LibraryService(database, () => loadSettings(database))
     library.on('changed', () => broadcast(EVENTS.libraryChanged))
     library.on('status', (s) => broadcast(EVENTS.scanStatus, s))
@@ -178,13 +191,46 @@ if (!app.requestSingleInstanceLock()) {
         app.focus({ steal: true })
       }
     })
-    registerIpc(database, library, player, endActions)
+    // TMDB: the key lives in the Keychain (safeStorage), read on demand.
+    let tmdbKey = loadTmdbKey(database)
+    const fake = !app.isPackaged && process.env.MYFLIX_TMDB_FAKE ? fakeTmdb(process.env.MYFLIX_TMDB_FAKE) : null
+    if (fake) tmdbKey = 'f'.repeat(32) // dev only, never stored
+    const client = new TmdbClient({ key: () => tmdbKey, cache: dbResponseCache(database), fetch: fake?.fetch })
+    const images = new ImageCache(join(app.getPath('userData'), 'cache', 'tmdb'), () => !!tmdbKey, fake?.fetchImage)
+    metadata = new MetadataService(client, dbMetaStore(database), () => lib.metaItems())
+    const meta = metadata
+    meta.on('status', (st) => broadcast(EVENTS.tmdbStatus, st))
+    meta.on('changed', () => {
+      lib.emit('changed')
+      // keep posters and backdrops on disk so the library looks right offline
+      for (const m of readItemMetas(database).values()) {
+        if (m.meta?.poster) void images.file('w342', m.meta.poster.slice(1))
+        if (m.meta?.backdrop) void images.file('w1280', m.meta.backdrop.slice(1))
+      }
+    })
+    library.on('changed', () => meta.schedule())
+    protocol.handle('myflix-img', async (req) => {
+      const u = new URL(req.url)
+      const [size, name] = u.pathname.replace(/^\//, '').split('/')
+      const file = u.hostname === 'tmdb' && size && name ? await images.file(size, name) : null
+      if (!file) return new Response(null, { status: 404 })
+      const type = file.endsWith('.png') ? 'image/png' : 'image/jpeg'
+      return new Response(await readFile(file), { headers: { 'content-type': type, 'cache-control': 'max-age=31536000' } })
+    })
+
+    registerIpc(database, library, player, endActions, {
+      metadata: meta,
+      client,
+      setKey: (k) => {
+        tmdbKey = k
+      }
+    })
     buildMenu()
     mainWindow = createWindow()
     mainWindow.on('closed', () => (mainWindow = null))
 
     library.startWatching()
-    void library.rescan() // rescan at launch
+    void library.rescan().then(() => meta.sync()) // rescan at launch, then fetch missing details
     void runDevHooks(mainWindow, library, player, endActions, database)
 
     app.on('activate', () => {
@@ -199,6 +245,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => player?.stop())
   app.on('will-quit', () => {
     library?.stopWatching()
+    metadata?.stop()
     db?.close()
   })
 }

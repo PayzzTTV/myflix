@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import type { LibrarySnapshot } from '@shared/types'
 import { useApp } from '../lib/app'
-import { useMpvStatus, useSettings, useTrashState } from '../lib/data'
+import { useMpvStatus, useSettings, useTmdbStatus, useTrashState } from '../lib/data'
 import { errorMessage } from '../lib/format'
 
 export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
@@ -8,6 +9,22 @@ export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Eleme
   const [settings, update] = useSettings()
   const mpv = useMpvStatus()
   const trash = useTrashState()
+  const tmdb = useTmdbStatus()
+  const [keyInput, setKeyInput] = useState('')
+  const [keyError, setKeyError] = useState<string | null>(null)
+  const [keyBusy, setKeyBusy] = useState(false)
+  const saveKey = (): void => {
+    setKeyBusy(true)
+    setKeyError(null)
+    window.myflix
+      .setTmdbKey(keyInput)
+      .then(() => {
+        setKeyInput('')
+        toast('Clé TMDB enregistrée : les affiches arrivent')
+      })
+      .catch((e: unknown) => setKeyError(errorMessage(e)))
+      .finally(() => setKeyBusy(false))
+  }
   const add = (): void => void window.myflix.addFolder().catch((e: unknown) => toast(errorMessage(e)))
 
   return (
@@ -42,6 +59,75 @@ export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Eleme
             Analyser à nouveau
           </button>
         </div>
+      </section>
+
+      <section className="set-section" id="tmdb">
+        <h2>Affiches et résumés</h2>
+        {tmdb?.hasKey ? (
+          <>
+            <p>
+              Les affiches, les résumés et les titres d’épisodes viennent de TMDB, puis restent sur ton Mac.
+              {tmdb.pending > 0 ? ` Mise à jour en cours, encore ${tmdb.pending}…` : ''}
+            </p>
+            {tmdb.error && <p className="error">{tmdb.error}</p>}
+            <div className="actions">
+              <button className="btn" onClick={() => void window.myflix.refreshMetadata().catch((e: unknown) => toast(errorMessage(e)))}>
+                Mettre à jour les informations
+              </button>
+              <button className="btn btn-quiet" onClick={() => void window.myflix.clearTmdbKey()}>
+                Retirer la clé
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>
+              Myflix peut afficher les vraies affiches et les résumés grâce à TMDB, une base de films et de séries gratuite. Il te faut une clé, gratuite elle aussi :
+            </p>
+            <ol className="steps">
+              <li>
+                Crée un compte sur{' '}
+                <button className="link link-accent" onClick={() => void window.myflix.openExternal('https://www.themoviedb.org/signup')}>
+                  themoviedb.org
+                </button>
+                .
+              </li>
+              <li>
+                Ouvre{' '}
+                <button className="link link-accent" onClick={() => void window.myflix.openExternal('https://www.themoviedb.org/settings/api')}>
+                  Paramètres › API
+                </button>{' '}
+                et demande une clé (usage personnel).
+              </li>
+              <li>Copie la « Clé d’API » et colle-la ici.</li>
+            </ol>
+            <form
+              className="key-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                saveKey()
+              }}
+            >
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Clé d’API TMDB"
+                aria-label="Clé d’API TMDB"
+                value={keyInput}
+                onChange={(e) => setKeyInput(e.target.value)}
+              />
+              <button className="btn btn-primary" type="submit" disabled={!keyInput.trim() || keyBusy}>
+                {keyBusy ? 'Vérification…' : 'Enregistrer'}
+              </button>
+            </form>
+            {keyError && <p className="error">{keyError}</p>}
+          </>
+        )}
+        <p className="dim">
+          La clé est rangée dans le trousseau de macOS. Myflix n’envoie à TMDB que les titres à chercher, rien d’autre. Ce produit utilise l’API TMDB mais n’est ni
+          approuvé ni certifié par TMDB.
+        </p>
       </section>
 
       <section className="set-section">

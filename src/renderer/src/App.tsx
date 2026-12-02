@@ -69,6 +69,7 @@ export default function App(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
   const mainRef = useRef<HTMLElement>(null)
+  const [scrolled, setScrolled] = useState(false)
   const route = history[history.length - 1]
 
   const navigate = useCallback((r: Route) => {
@@ -104,6 +105,7 @@ export default function App(): React.JSX.Element {
   // Scroll to top on page change
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
+    setScrolled(false)
   }, [route])
 
   // When mpv closes, come back to the show/movie that was playing.
@@ -182,7 +184,7 @@ export default function App(): React.JSX.Element {
   return (
     <AppContext.Provider value={api}>
       <ScrollContext.Provider value={mainRef}>
-        <header className={`topbar ${overHero ? 'topbar-over' : ''}`}>
+        <header className={`topbar ${overHero && !scrolled ? 'topbar-over' : ''}`}>
           <button className="brand" onClick={() => navigate({ name: 'home' })} aria-label="Accueil Myflix">
             Myflix
           </button>
@@ -221,7 +223,11 @@ export default function App(): React.JSX.Element {
             </svg>
           </button>
         </header>
-        <main ref={mainRef} className={overHero ? 'main-over' : ''}>
+        <main
+          ref={mainRef}
+          className={overHero ? 'main-over' : ''}
+          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 40)}
+        >
           {page}
         </main>
         {player && <PlayerBar state={player} />}

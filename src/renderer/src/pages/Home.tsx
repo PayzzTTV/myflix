@@ -1,7 +1,7 @@
 import type { LibrarySnapshot } from '@shared/types'
 import { GeneratedArt } from '../components/Poster'
 import { Row } from '../components/Row'
-import { allItems, continueWatching, itemAdded, itemStatus, itemTitle, type Item } from '../lib/data'
+import { allItems, continueWatching, itemAdded, itemStatus, itemTitle, useSettings, useTmdbStatus, type Item } from '../lib/data'
 import { useApp } from '../lib/app'
 import { episodeCode, formatClock } from '../lib/format'
 
@@ -26,6 +26,7 @@ function Hero({ item }: { item: Item }): React.JSX.Element {
   const { play, navigate } = useApp()
   const title = itemTitle(item)
   const action = heroAction(item)
+  const meta = item.type === 'show' ? item.show.meta : item.movie.meta
   const resumeLine =
     item.type === 'show'
       ? item.show.lastPlayedAt
@@ -36,11 +37,12 @@ function Hero({ item }: { item: Item }): React.JSX.Element {
         : 'Film'
   return (
     <header className="hero">
-      <GeneratedArt title={title} shape="wide" className="hero-art" />
+      <GeneratedArt title={title} shape="wide" className="hero-art" image={meta?.backdrop} size="w1280" />
       <div className="hero-shade" />
       <div className="hero-body">
         <h1 className="hero-title">{title}</h1>
         <p className="hero-line">{resumeLine}</p>
+        {meta?.overview && <p className="hero-overview">{meta.overview}</p>}
         <div className="actions" data-nav-row>
           {action && (
             <button className="btn btn-primary btn-big" data-nav-item onClick={() => action.run(play)} autoFocus>
@@ -64,6 +66,9 @@ function Hero({ item }: { item: Item }): React.JSX.Element {
 export function Home({ lib, scanning }: { lib: LibrarySnapshot; scanning: boolean }): React.JSX.Element {
   const { navigate } = useApp()
   const items = allItems(lib)
+  const tmdb = useTmdbStatus()
+  const [settings, updateSettings] = useSettings()
+  const showBanner = !!tmdb && !tmdb.hasKey && !!settings && !settings.tmdbBannerDismissed
 
   if (!lib.folders.length) {
     return (
@@ -111,6 +116,17 @@ export function Home({ lib, scanning }: { lib: LibrarySnapshot; scanning: boolea
     <div className="home">
       <Hero item={hero} />
       <div className="rows">
+        {showBanner && (
+          <div className="banner" role="note">
+            <span>Ajoute une clé TMDB gratuite pour voir les vraies affiches et les résumés.</span>
+            <button className="link link-accent" onClick={() => navigate({ name: 'settings' })}>
+              Configurer
+            </button>
+            <button className="banner-close" aria-label="Masquer ce message" onClick={() => updateSettings({ tmdbBannerDismissed: true })}>
+              ×
+            </button>
+          </div>
+        )}
         <Row title="Continuer à regarder" items={cont} wide />
         <Row title="Séries" items={shows} action={seeAll('Tout voir', () => navigate({ name: 'shows' }))} />
         <Row title="Films" items={movies} action={seeAll('Tout voir', () => navigate({ name: 'movies' }))} />

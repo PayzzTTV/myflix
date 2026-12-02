@@ -2,12 +2,13 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { EndAction, EpisodeItem, LibrarySnapshot, PlayerState, ShowDetail, ShowPrefsPatch } from '@shared/types'
 import { Modal } from '../components/Modal'
-import { GeneratedArt } from '../components/Poster'
+import { GeneratedArt, tmdbImage } from '../components/Poster'
+import { MatchDialog } from '../components/MatchDialog'
 import { ScrollContext, useApp } from '../lib/app'
-import { useSettings } from '../lib/data'
+import { useSettings, useTmdbStatus } from '../lib/data'
 import { episodeCode, errorMessage, formatClock, formatDuration, formatSize, pad, parseClock } from '../lib/format'
 
-function EpisodeRow({ ep, playing, dimWatched }: { ep: EpisodeItem; playing: boolean; dimWatched: boolean }): React.JSX.Element {
+function EpisodeRow({ ep, playing, dimWatched, thumbs }: { ep: EpisodeItem; playing: boolean; dimWatched: boolean; thumbs: boolean }): React.JSX.Element {
   const { play, toast } = useApp()
   const pct = ep.duration && ep.position ? Math.min(100, (ep.position / ep.duration) * 100) : 0
   const copies = ep.files.length
@@ -53,6 +54,11 @@ function EpisodeRow({ ep, playing, dimWatched }: { ep: EpisodeItem; playing: boo
       onContextMenu={(e) => void menu(e)}
     >
       <span className="ep-num">{pad(ep.episode)}</span>
+      {thumbs && (
+        <span className="ep-still" aria-hidden>
+          {ep.meta?.still && <img src={tmdbImage(ep.meta.still, 'w300')} alt="" loading="lazy" decoding="async" draggable={false} onError={(e) => (e.currentTarget.style.display = 'none')} />}
+        </span>
+      )}
       <span className="ep-main">
         <span className="ep-title">
           {ep.title ?? `Épisode ${ep.episode}`}
@@ -67,6 +73,7 @@ function EpisodeRow({ ep, playing, dimWatched }: { ep: EpisodeItem; playing: boo
           {offline && <span className="tag tag-off">Disque non connecté</span>}
           {missing && <span className="tag">Fichier supprimé</span>}
         </span>
+        {ep.meta?.overview && <span className="ep-overview">{ep.meta.overview}</span>}
       </span>
       {pct > 0 && !ep.watched && (
         <span className="ep-meter">
@@ -77,7 +84,7 @@ function EpisodeRow({ ep, playing, dimWatched }: { ep: EpisodeItem; playing: boo
   )
 }
 
-function EpisodeList({ episodes, playingId, dimWatched }: { episodes: EpisodeItem[]; playingId: number | null; dimWatched: boolean }): React.JSX.Element {
+function EpisodeList({ episodes, playingId, dimWatched, thumbs }: { episodes: EpisodeItem[]; playingId: number | null; dimWatched: boolean; thumbs: boolean }): React.JSX.Element {
   const scrollRef = useContext(ScrollContext)
   const listRef = useRef<HTMLDivElement>(null)
   const [offset, setOffset] = useState(0)
@@ -89,7 +96,7 @@ function EpisodeList({ episodes, playingId, dimWatched }: { episodes: EpisodeIte
   const v = useVirtualizer({
     count: episodes.length,
     getScrollElement: () => scrollRef?.current ?? null,
-    estimateSize: () => 84,
+    estimateSize: () => (thumbs ? 112 : 84),
     overscan: 8,
     scrollMargin: offset
   })
@@ -99,7 +106,7 @@ function EpisodeList({ episodes, playingId, dimWatched }: { episodes: EpisodeIte
         const ep = episodes[row.index]
         return (
           <div key={ep.id} className="ep-slot" data-nav-row style={{ transform: `translateY(${row.start - offset}px)`, height: row.size }}>
-            <EpisodeRow ep={ep} playing={ep.id === playingId} dimWatched={dimWatched} />
+            <EpisodeRow ep={ep} playing={ep.id === playingId} dimWatched={dimWatched} thumbs={thumbs} />
           </div>
         )
       })}
@@ -110,9 +117,10 @@ function EpisodeList({ episodes, playingId, dimWatched }: { episodes: EpisodeIte
 export function ShowPage({ showKey, lib, player }: { showKey: string; lib: LibrarySnapshot; player: PlayerState | null }): React.JSX.Element {
   const { play, navigate, toast } = useApp()
   const [settings] = useSettings()
+  const tmdb = useTmdbStatus()
   const [show, setShow] = useState<ShowDetail | null | undefined>(undefined)
   const [season, setSeason] = useState<number | null>(null)
-  const [dialog, setDialog] = useState<'rename' | 'merge' | null>(null)
+  const [dialog, setDialog] = useState<'rename' | 'merge' | 'match' | null>(null)
 
   const reload = useCallback(() => void window.myflix.getShow(showKey).then(setShow), [showKey])
   useEffect(() => reload(), [reload, lib])
@@ -158,10 +166,11 @@ export function ShowPage({ showKey, lib, player }: { showKey: string; lib: Libra
       { id: 'rename', label: 'Renommer la série…' },
       { id: 'merge', label: 'Fusionner avec une autre série…', enabled: otherShows.length > 0 },
       { id: 'movies', label: 'Ce sont des films, pas une série' },
+      ...(tmdb?.hasKey ? [{ id: 'match', label: show.meta ? 'Ce n’est pas la bonne série ?' : 'Chercher cette série sur TMDB…' }] : []),
       { id: 'all-seen', label: 'Tout marquer comme vu', separatorBefore: true },
       { id: 'season-seen', label: `Marquer la saison ${season} comme vue` }
     ])
-    if (id === 'rename' || id === 'merge') setDialog(id)
+    if (id === 'rename' || id === 'merge' || id === 'match') setDialog(id)
     if (id === 'movies') {
       await window.myflix.correct({ type: 'show', showKey: show.key, data: { asMovies: true } })
       toast('Les fichiers sont maintenant rangés dans les films')
@@ -175,15 +184,17 @@ export function ShowPage({ showKey, lib, player }: { showKey: string; lib: Libra
   return (
     <div className="detail">
       <div className="detail-backdrop">
-        <GeneratedArt title={show.title} shape="wide" />
+        <GeneratedArt title={show.title} shape="wide" image={show.meta?.backdrop} size="w1280" />
       </div>
       <div className="detail-head">
-        <GeneratedArt title={show.title} year={show.year} className="detail-poster" />
+        <GeneratedArt title={show.title} year={show.year} className="detail-poster" image={show.meta?.poster} size="w500" />
         <div className="detail-info">
           <h1 className="detail-title">{show.title}</h1>
           <p className="detail-meta">
             {show.year && <span>{show.year}</span>}
             <span>{show.seasons.length > 1 ? `${show.seasons.length} saisons` : `Saison ${show.seasons[0] ?? 1}`}</span>
+            {show.meta?.genres.length ? <span>{show.meta.genres.slice(0, 3).join(', ')}</span> : null}
+            {show.meta?.rating ? <span className="rating">{show.meta.rating.toFixed(1).replace('.', ',')}/10</span> : null}
             <span>
               {show.watchedCount} sur {show.episodeCount} épisodes vus
             </span>
@@ -194,6 +205,7 @@ export function ShowPage({ showKey, lib, player }: { showKey: string; lib: Libra
               </button>
             )}
           </p>
+          {show.meta?.overview && <p className="detail-overview">{show.meta.overview}</p>}
           <div className="actions" data-nav-row>
             {next ? (
               <button className="btn btn-primary btn-big" data-nav-item autoFocus onClick={() => play({ kind: 'episode', episodeId: next.episodeId })}>
@@ -245,9 +257,12 @@ export function ShowPage({ showKey, lib, player }: { showKey: string; lib: Libra
         </div>
       )}
       {allSeasons.length <= 1 && <h2 className="season-heading">{season === 0 ? 'Épisodes spéciaux' : `Saison ${season ?? 1}`}</h2>}
-      <EpisodeList episodes={episodes} playingId={playingId} dimWatched={endAction !== 'keep'} />
+      <EpisodeList episodes={episodes} playingId={playingId} dimWatched={endAction !== 'keep'} thumbs={!!show.meta} />
       <p className="hint">Clic droit sur un épisode pour le marquer comme vu, l’afficher dans le Finder ou choisir une autre copie.</p>
 
+      {dialog === 'match' && (
+        <MatchDialog kind="tv" itemKey={show.key} query={show.fileTitle} year={show.year} currentId={show.meta?.tmdbId ?? null} onClose={() => setDialog(null)} />
+      )}
       {dialog === 'rename' && <RenameDialog show={show} onClose={() => setDialog(null)} />}
       {dialog === 'merge' && (
         <MergeDialog

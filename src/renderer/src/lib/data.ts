@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AppSettings, LibrarySnapshot, MovieSummary, MpvStatus, PlayerState, ScanStatus, ShowSummary, TrashState } from '@shared/types'
+import type { AppSettings, LibrarySnapshot, MovieSummary, MpvStatus, PlayerState, ScanStatus, ShowSummary, TmdbStatus, TrashState } from '@shared/types'
 
 export function useLibrary(): LibrarySnapshot | null {
   const [lib, setLib] = useState<LibrarySnapshot | null>(null)
@@ -34,6 +34,15 @@ export function useTrashState(): TrashState | null {
   useEffect(() => {
     void window.myflix.getTrashState().then(set)
     return window.myflix.onTrashState(set)
+  }, [])
+  return s
+}
+
+export function useTmdbStatus(): TmdbStatus | null {
+  const [s, set] = useState<TmdbStatus | null>(null)
+  useEffect(() => {
+    void window.myflix.getTmdbStatus().then(set)
+    return window.myflix.onTmdbStatus(set)
   }, [])
   return s
 }

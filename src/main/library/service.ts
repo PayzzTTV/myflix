@@ -27,6 +27,7 @@ import { classify, rankFiles, showKeyFor, type Corrections } from './classify'
 import { isGenericFolder, matchEpisode, matchSeasonFolder } from './parser'
 import { computeNextUp } from './progress'
 import { makeIntroMarkers } from '../player/intro'
+import { readEpisodeMetas, readItemMetas, type MetaItem } from '../tmdb/metadata'
 import { DEFAULT_SETTLE_MS, scanLibraryFolder, type ScannedFile } from './scanner'
 
 interface FolderRow {
@@ -610,11 +611,13 @@ export class LibraryService extends EventEmitter {
     const episodesByShow = new Map<string, EpisodeRow[]>()
     for (const e of episodeRows) episodesByShow.set(e.show_key, [...(episodesByShow.get(e.show_key) ?? []), e])
 
+    const metas = readItemMetas(this.db)
+    const customTitles = this.customShowTitles()
     const shows: ShowSummary[] = []
     for (const s of showRows) {
       const sFiles = filesByShow.get(s.key)
       if (!sFiles?.length) continue // no file left: hidden, history kept
-      const detail = this.buildShow(s, episodesByShow.get(s.key) ?? [], sFiles, toInfo, addedByShow.get(s.key) ?? s.created_at)
+      const detail = this.buildShow(s, episodesByShow.get(s.key) ?? [], sFiles, toInfo, addedByShow.get(s.key) ?? s.created_at, metas, customTitles, false)
       const { episodes: _episodes, ...summary } = detail
       shows.push(summary)
     }
@@ -625,9 +628,10 @@ export class LibraryService extends EventEmitter {
       const mFiles = filesByMovie.get(m.key)
       if (!mFiles?.length) continue
       const infos = rankFiles(mFiles.map(toInfo))
+      const mm = metas.get(m.key)
       movies.push({
         key: m.key,
-        title: m.title,
+        title: mm?.meta?.title ?? m.title,
         year: m.year,
         watched: !!m.watched,
         position: m.position,
@@ -637,7 +641,10 @@ export class LibraryService extends EventEmitter {
         offline: infos.every((i) => !i.present) && infos.some((i) => i.offline),
         available: infos.some((i) => i.present),
         files: infos.map(({ reviewReasons: _r, ...i }) => i),
-        needsReview: infos.some((i) => i.reviewReasons.length > 0)
+        needsReview: infos.some((i) => i.reviewReasons.length > 0),
+        meta: mm?.meta ?? null,
+        metaUnlinked: mm?.unlinked ?? false,
+        fileTitle: m.title
       })
     }
 
@@ -686,7 +693,7 @@ export class LibraryService extends EventEmitter {
       preferred: preferred.has(f.fingerprint),
       reviewReasons: parseJson<ReviewReason[]>(f.review, [])
     })
-    return this.buildShow(s, episodes, files, toInfo, Math.max(s.created_at, ...files.map((f) => f.added_at)))
+    return this.buildShow(s, episodes, files, toInfo, Math.max(s.created_at, ...files.map((f) => f.added_at)), readItemMetas(this.db), this.customShowTitles(), true)
   }
 
   private buildShow(
@@ -694,8 +701,13 @@ export class LibraryService extends EventEmitter {
     episodeRows: EpisodeRow[],
     files: FileRow[],
     toInfo: (f: FileRow) => FileInfo & { reviewReasons: ReviewReason[] },
-    addedAt: number
+    addedAt: number,
+    metas: ReturnType<typeof readItemMetas>,
+    customTitles: Set<string>,
+    withEpisodeMeta: boolean
   ): ShowDetail {
+    const m = metas.get(s.key)
+    const epMetas = withEpisodeMeta && m?.meta ? readEpisodeMetas(this.db, m.meta.tmdbId) : null
     const items: EpisodeItem[] = []
     let needsReview = false
     for (const e of episodeRows) {
@@ -707,27 +719,30 @@ export class LibraryService extends EventEmitter {
       const infos = rankFiles(eFiles.map(toInfo))
       if (infos.some((i) => i.reviewReasons.length)) needsReview = true
       const main = eFiles.find((f) => f.episode === e.episode) ?? eFiles[0]
+      const em = epMetas?.get(`${e.season}:${e.episode}`) ?? null
       items.push({
         id: e.id,
         showKey: s.key,
         season: e.season,
         episode: e.episode,
         episodeEnd: main?.episode_end ?? null,
-        title: e.title,
+        title: em?.title ?? e.title,
         watched: !!e.watched,
         position: e.position,
-        duration: e.duration,
+        duration: e.duration ?? (em?.runtime ? em.runtime * 60 : null),
         lastPlayedAt: e.last_played_at,
         files: infos.map(({ reviewReasons: _r, ...i }) => i),
-        available: infos.some((i) => i.present)
+        available: infos.some((i) => i.present),
+        meta: em
       })
     }
     items.sort((a, b) => a.season - b.season || a.episode - b.episode)
     const fileInfos = files.map(toInfo)
     return {
       key: s.key,
-      title: s.title,
-      year: s.year,
+      // the user's own title wins, then TMDB's official one, then the one read from file names
+      title: customTitles.has(s.key) ? s.title : (m?.meta?.title ?? s.title),
+      year: m?.meta?.year ?? s.year,
       seasons: [...new Set(items.filter((i) => i.files.length).map((i) => i.season))].sort((a, b) => a - b),
       episodeCount: items.length,
       watchedCount: items.filter((i) => i.watched).length,
@@ -737,8 +752,39 @@ export class LibraryService extends EventEmitter {
       lastPlayedAt: items.reduce<number | null>((m, i) => (i.lastPlayedAt && (!m || i.lastPlayedAt > m) ? i.lastPlayedAt : m), null),
       next: computeNextUp(items),
       prefs: parseJson<ShowPrefs>(s.prefs, {}),
+      meta: m?.meta ?? null,
+      metaUnlinked: m?.unlinked ?? false,
+      fileTitle: s.title,
       episodes: items
     }
+  }
+
+  private customShowTitles(): Set<string> {
+    const rows = this.db.prepare("SELECT target, data FROM corrections WHERE scope = 'show'").all() as { target: string; data: string }[]
+    return new Set(rows.filter((r) => parseJson<ShowCorrection>(r.data, {}).title).map((r) => r.target))
+  }
+
+  /** Shows and movies that have files, with the local title (never TMDB's) used to search TMDB. */
+  metaItems(): MetaItem[] {
+    const shows = this.db
+      .prepare(
+        "SELECT s.key, s.title, s.year FROM shows s WHERE EXISTS (SELECT 1 FROM files f WHERE f.kind = 'episode' AND f.show_key = s.key) ORDER BY s.title"
+      )
+      .all() as { key: string; title: string; year: number | null }[]
+    const eps = this.db.prepare("SELECT DISTINCT show_key, season, episode FROM files WHERE kind = 'episode' AND show_key IS NOT NULL").all() as {
+      show_key: string
+      season: number
+      episode: number
+    }[]
+    const byShow = new Map<string, [number, number][]>()
+    for (const e of eps) byShow.set(e.show_key, [...(byShow.get(e.show_key) ?? []), [e.season, e.episode]])
+    const movies = this.db
+      .prepare("SELECT m.key, m.title, m.year FROM movies m WHERE EXISTS (SELECT 1 FROM files f WHERE f.kind = 'movie' AND f.movie_key = m.key) ORDER BY m.title")
+      .all() as { key: string; title: string; year: number | null }[]
+    return [
+      ...shows.map((s) => ({ key: s.key, kind: 'tv' as const, title: s.title, year: s.year, episodes: byShow.get(s.key) ?? [] })),
+      ...movies.map((m) => ({ key: m.key, kind: 'movie' as const, title: m.title, year: m.year, episodes: [] }))
+    ]
   }
 
   // -------------------------------------------------------------------------

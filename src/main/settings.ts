@@ -29,7 +29,8 @@ export function sanitizeSettings(input: Record<string, unknown>): AppSettings {
     subtitlePref: oneOf(input.subtitlePref, ['fr', 'en', 'none'] as const, d.subtitlePref),
     forcedSubsOnlyWithVF: bool(input.forcedSubsOnlyWithVF, d.forcedSubsOnlyWithVF),
     alwaysVOWithFrSubs: bool(input.alwaysVOWithFrSubs, d.alwaysVOWithFrSubs),
-    minFileSizeMB: int(input.minFileSizeMB, 0, 5000, d.minFileSizeMB)
+    minFileSizeMB: int(input.minFileSizeMB, 0, 5000, d.minFileSizeMB),
+    tmdbBannerDismissed: bool(input.tmdbBannerDismissed, d.tmdbBannerDismissed)
   }
 }
 

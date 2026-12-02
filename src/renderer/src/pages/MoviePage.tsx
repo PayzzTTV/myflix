@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import type { LibrarySnapshot, MovieSummary } from '@shared/types'
 import { FixForm } from '../components/FixForm'
 import { GeneratedArt } from '../components/Poster'
+import { MatchDialog } from '../components/MatchDialog'
+import { useTmdbStatus } from '../lib/data'
 import { useApp } from '../lib/app'
 import { formatClock, formatDuration, formatSize } from '../lib/format'
 
@@ -9,6 +11,8 @@ export function MoviePage({ movieKey, lib }: { movieKey: string; lib: LibrarySna
   const { play, navigate } = useApp()
   const [movie, setMovie] = useState<MovieSummary | null | undefined>(undefined)
   const [fixing, setFixing] = useState(false)
+  const [matching, setMatching] = useState(false)
+  const tmdb = useTmdbStatus()
   const reload = useCallback(() => void window.myflix.getMovie(movieKey).then(setMovie), [movieKey])
   useEffect(() => reload(), [reload, lib])
 
@@ -30,15 +34,19 @@ export function MoviePage({ movieKey, lib }: { movieKey: string; lib: LibrarySna
   return (
     <div className="detail">
       <div className="detail-backdrop">
-        <GeneratedArt title={movie.title} shape="wide" />
+        <GeneratedArt title={movie.title} shape="wide" image={movie.meta?.backdrop} size="w1280" />
       </div>
       <div className="detail-head">
-        <GeneratedArt title={movie.title} year={movie.year} className="detail-poster" />
+        <GeneratedArt title={movie.title} year={movie.year} className="detail-poster" image={movie.meta?.poster} size="w500" />
         <div className="detail-info">
           <h1 className="detail-title">{movie.title}</h1>
           <p className="detail-meta">
             {movie.year && <span>{movie.year}</span>}
-            {formatDuration(movie.duration) && <span>{formatDuration(movie.duration)}</span>}
+            {formatDuration(movie.duration ?? (movie.meta?.runtime ? movie.meta.runtime * 60 : null)) && (
+              <span>{formatDuration(movie.duration ?? (movie.meta?.runtime ? movie.meta.runtime * 60 : null))}</span>
+            )}
+            {movie.meta?.genres.length ? <span>{movie.meta.genres.slice(0, 3).join(', ')}</span> : null}
+            {movie.meta?.rating ? <span className="rating">{movie.meta.rating.toFixed(1).replace('.', ',')}/10</span> : null}
             {movie.watched && <span className="tag tag-seen">Vu</span>}
             {movie.offline && <span className="tag tag-off">Disque non connecté</span>}
             {movie.needsReview && (
@@ -47,6 +55,7 @@ export function MoviePage({ movieKey, lib }: { movieKey: string; lib: LibrarySna
               </button>
             )}
           </p>
+          {movie.meta?.overview && <p className="detail-overview">{movie.meta.overview}</p>}
           {resume && (
             <div className="detail-progress">
               <span className="meter meter-inline">
@@ -88,10 +97,18 @@ export function MoviePage({ movieKey, lib }: { movieKey: string; lib: LibrarySna
                 {formatSize(file.size)}
                 {movie.files.length > 1 ? `, ${movie.files.length} copies` : ''}
               </span>
+              {tmdb?.hasKey && (
+                <button className="link" onClick={() => setMatching(true)}>
+                  {movie.meta ? 'Ce n’est pas le bon film ?' : 'Chercher ce film sur TMDB'}
+                </button>
+              )}
             </p>
           )}
         </div>
       </div>
+      {matching && (
+        <MatchDialog kind="movie" itemKey={movie.key} query={movie.fileTitle} year={movie.year} currentId={movie.meta?.tmdbId ?? null} onClose={() => setMatching(false)} />
+      )}
       {fixing && file && (
         <FixForm
           target={{ fingerprint: file.fingerprint, relPath: file.relPath, kind: 'movie', movieTitle: movie.title, year: movie.year }}

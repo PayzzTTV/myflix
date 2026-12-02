@@ -23,7 +23,10 @@ export function Browse({ lib, mode, query = '' }: { lib: LibrarySnapshot; mode: 
     if (mode === 'movies' && i.type !== 'movie') return false
     if (mode === 'search' && type !== 'all' && i.type !== type) return false
     if (status !== 'all' && itemStatus(i) !== status) return false
-    return !q || normalize(itemTitle(i)).includes(q)
+    if (!q) return true
+    const meta = i.type === 'show' ? i.show.meta : i.movie.meta
+    const local = i.type === 'show' ? i.show.fileTitle : i.movie.fileTitle
+    return [itemTitle(i), local, meta?.originalTitle ?? ''].some((t) => normalize(t).includes(q))
   })
   const heading = mode === 'shows' ? 'Séries' : mode === 'movies' ? 'Films' : query ? `Résultats pour « ${query} »` : 'Recherche'
 

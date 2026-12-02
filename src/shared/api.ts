@@ -12,7 +12,9 @@ import type {
   ShowDetail,
   ShowPrefs,
   ShowPrefsPatch,
-  TrashState
+  TrashState,
+  MetaCandidate,
+  TmdbStatus
 } from './types'
 
 /** IPC channel names (renderer -> main, invoke/handle). */
@@ -40,7 +42,14 @@ export const IPC = {
   trashState: 'trash:state',
   trashUndo: 'trash:undo',
   trashFolder: 'trash:folder',
-  trashDismiss: 'trash:dismiss'
+  trashDismiss: 'trash:dismiss',
+  tmdbStatus: 'tmdb:status',
+  tmdbSetKey: 'tmdb:set-key',
+  tmdbClearKey: 'tmdb:clear-key',
+  tmdbRefresh: 'tmdb:refresh',
+  tmdbSearch: 'tmdb:search',
+  tmdbSetMatch: 'tmdb:set-match',
+  openExternal: 'ui:open-external'
 } as const
 
 /** Events pushed from main to the renderer. */
@@ -49,7 +58,8 @@ export const EVENTS = {
   scanStatus: 'event:scan-status',
   playerState: 'event:player-state',
   playerClosed: 'event:player-closed',
-  trashState: 'event:trash-state'
+  trashState: 'event:trash-state',
+  tmdbStatus: 'event:tmdb-status'
 } as const
 
 export interface ContextMenuItem {
@@ -93,6 +103,18 @@ export interface MyflixApi {
   answerFolder(id: number, trash: boolean): Promise<void>
   dismissTrashNotice(): Promise<void>
   onTrashState(cb: (s: TrashState) => void): () => void
+  getTmdbStatus(): Promise<TmdbStatus>
+  /** Checks the key with TMDB, then stores it encrypted (Keychain). */
+  setTmdbKey(key: string): Promise<TmdbStatus>
+  clearTmdbKey(): Promise<TmdbStatus>
+  /** Asks TMDB again for every show and movie (« Mettre à jour »). */
+  refreshMetadata(): Promise<void>
+  searchTmdb(kind: 'tv' | 'movie', query: string, year: number | null): Promise<MetaCandidate[]>
+  /** tmdbId null = « aucune correspondance », 'auto' = back to automatic matching */
+  setTmdbMatch(itemKey: string, tmdbId: number | null | 'auto'): Promise<void>
+  /** Opens a whitelisted https page (TMDB) in the browser. */
+  openExternal(url: string): Promise<void>
+  onTmdbStatus(cb: (s: TmdbStatus) => void): () => void
   onPlayerState(cb: (s: PlayerState) => void): () => void
   onPlayerClosed(cb: (c: PlayerClosed) => void): () => void
   onLibraryChanged(cb: () => void): () => void

@@ -98,6 +98,34 @@ const MIGRATIONS: string[] = [
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (scope, target)
   );
+  `,
+  /* 2 */ `
+  -- TMDB link per show / movie. tmdb_id NULL + locked = the user chose "no match".
+  CREATE TABLE metadata (
+    item_key   TEXT PRIMARY KEY,
+    kind       TEXT NOT NULL CHECK (kind IN ('tv', 'movie')),
+    tmdb_id    INTEGER,
+    locked     INTEGER NOT NULL DEFAULT 0,
+    data       TEXT,
+    status     TEXT NOT NULL CHECK (status IN ('ok', 'none', 'error')),
+    query      TEXT,
+    fetched_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE episode_meta (
+    tmdb_id INTEGER NOT NULL,
+    season  INTEGER NOT NULL,
+    episode INTEGER NOT NULL,
+    data    TEXT NOT NULL,
+    PRIMARY KEY (tmdb_id, season, episode)
+  );
+
+  -- Raw TMDB answers (never the API key): no needless call, works offline once cached.
+  CREATE TABLE http_cache (
+    key        TEXT PRIMARY KEY,
+    body       TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL
+  );
   `
 ]
 
