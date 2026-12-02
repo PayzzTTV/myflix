@@ -45,3 +45,32 @@ export function normalize(s: string): string {
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 }
+
+/** "1:02", "62", "1:02:03" -> seconds; null if not a time. */
+export function parseClock(text: string): number | null {
+  const t = text.trim().replace(',', '.')
+  if (!/^\d+(:\d{1,2}){0,2}(\.\d+)?$/.test(t)) return null
+  return t.split(':').reduce((acc, part) => acc * 60 + Number(part), 0)
+}
+
+/** "2 sous-titres, 1 fichier nfo et 1 image" */
+export function describeLeftovers(files: string[]): string {
+  const groups: [RegExp, string, string][] = [
+    [/\.(srt|ass|ssa|sub|idx|vtt|sup|smi)$/i, 'sous-titre', 'sous-titres'],
+    [/\.nfo$/i, 'fichier nfo', 'fichiers nfo'],
+    [/\.(jpe?g|png|gif|webp|bmp)$/i, 'image', 'images'],
+    [/(sample|trailer)/i, 'extrait', 'extraits'],
+    [/\.txt$/i, 'fichier texte', 'fichiers texte']
+  ]
+  const counts = new Map<string, [number, string, string]>()
+  let other = 0
+  for (const f of files) {
+    const g = groups.find(([rx]) => rx.test(f))
+    if (!g) other++
+    else counts.set(g[1], [(counts.get(g[1])?.[0] ?? 0) + 1, g[1], g[2]])
+  }
+  const parts = [...counts.values()].map(([n, one, many]) => `${n} ${n > 1 ? many : one}`)
+  if (other) parts.push(`${other} autre${other > 1 ? 's' : ''} fichier${other > 1 ? 's' : ''}`)
+  if (!parts.length) return 'rien'
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} et ${parts[parts.length - 1]}`
+}

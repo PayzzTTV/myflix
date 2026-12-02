@@ -3,7 +3,8 @@ import { chmodSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IPC, type ContextMenuItem } from '@shared/api'
-import type { Correction, FileCorrection, PlayTarget, ShowCorrection, ShowPrefs } from '@shared/types'
+import type { Correction, FileCorrection, PlayTarget, ShowCorrection, ShowPrefsPatch } from '@shared/types'
+import type { EndActions } from './library/endActions'
 import type { DB } from './db'
 import { VIDEO_EXTENSIONS } from './library/parser'
 import { foldersFromPicks, type LibraryService } from './library/service'
@@ -91,6 +92,32 @@ function validateCorrection(c: unknown): Correction {
   }
 }
 
+function validatePrefsPatch(p: unknown): ShowPrefsPatch {
+  if (!p || typeof p !== 'object') throw new Error('Réglage invalide.')
+  const o = p as Record<string, unknown>
+  const out: ShowPrefsPatch = {}
+  for (const k of ['autoplay', 'absoluteNumbering', 'autoSkipIntro'] as const) {
+    if (o[k] !== undefined) {
+      if (typeof o[k] !== 'boolean') throw new Error('Réglage invalide.')
+      out[k] = o[k] as boolean
+    }
+  }
+  if (o.endAction !== undefined) {
+    if (o.endAction !== null && o.endAction !== 'keep' && o.endAction !== 'mark' && o.endAction !== 'trash') throw new Error('Réglage invalide.')
+    out.endAction = o.endAction
+  }
+  if (o.intro !== undefined) {
+    if (o.intro === null) out.intro = null
+    else {
+      const i = o.intro as Record<string, unknown>
+      const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 6 * 3600
+      if (!i || typeof i !== 'object' || !ok(i.start) || !ok(i.end)) throw new Error('Repères du générique invalides.')
+      out.intro = { start: i.start, end: i.end }
+    }
+  }
+  return out
+}
+
 function validateTarget(t: unknown): PlayTarget {
   if (!t || typeof t !== 'object') throw new Error('Lecture invalide.')
   const o = t as Record<string, unknown>
@@ -107,7 +134,7 @@ if [ -x /opt/homebrew/bin/brew ]; then BREW=/opt/homebrew/bin/brew; elif [ -x /u
 "$BREW" install mpv && echo && echo "✅ mpv est installé. Tu peux fermer cette fenêtre et revenir dans Myflix."
 `
 
-export function registerIpc(db: DB, library: LibraryService, player: PlayerController): void {
+export function registerIpc(db: DB, library: LibraryService, player: PlayerController, endActions: EndActions): void {
   ipcMain.handle(IPC.settingsGet, () => loadSettings(db))
   ipcMain.handle(IPC.settingsSet, (_e, patch: unknown) => saveSettings(db, patch))
 
@@ -148,8 +175,8 @@ export function registerIpc(db: DB, library: LibraryService, player: PlayerContr
   })
   ipcMain.handle(IPC.libraryCorrect, (_e, c: unknown) => library.applyCorrection(validateCorrection(c)))
   ipcMain.handle(IPC.libraryShowPrefs, (_e, key: unknown, prefs: unknown) => {
-    if (!isStr(key, 300) || !prefs || typeof prefs !== 'object') throw new Error('Réglage invalide.')
-    return library.setShowPrefs(key, prefs as ShowPrefs)
+    if (!isStr(key, 300)) throw new Error('Réglage invalide.')
+    return library.setShowPrefs(key, validatePrefsPatch(prefs))
   })
   ipcMain.handle(IPC.libraryWatched, (_e, target: unknown, watched: unknown) => {
     if (!target || typeof target !== 'object' || typeof watched !== 'boolean') throw new Error('Paramètres invalides.')
@@ -168,6 +195,14 @@ export function registerIpc(db: DB, library: LibraryService, player: PlayerContr
     return player.play(validateTarget(target), { fromStart })
   })
   ipcMain.handle(IPC.stop, () => player.stop())
+  ipcMain.handle(IPC.skipIntro, () => player.skipIntro())
+  ipcMain.handle(IPC.trashState, () => endActions.state)
+  ipcMain.handle(IPC.trashUndo, () => endActions.undo())
+  ipcMain.handle(IPC.trashDismiss, () => endActions.dismissNotice())
+  ipcMain.handle(IPC.trashFolder, (_e, id: unknown, trash: unknown) => {
+    if (!isInt(id, 1, Number.MAX_SAFE_INTEGER) || typeof trash !== 'boolean') throw new Error('Paramètres invalides.')
+    return endActions.answerFolder(id, trash)
+  })
   ipcMain.handle(IPC.playerState, () => player.state)
   ipcMain.handle(IPC.mpvStatus, () => {
     const path = findMpv()

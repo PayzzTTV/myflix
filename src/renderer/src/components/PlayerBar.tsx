@@ -12,6 +12,16 @@ export function PlayerBar({ state }: { state: PlayerState }): React.JSX.Element 
         <strong>{state.title}</strong>
         <span>{state.countdown !== null ? `Épisode suivant dans ${state.countdown} s` : state.subtitle}</span>
       </div>
+      {state.intro.marking && (
+        <span className="player-note">
+          Repérage du générique : appuie sur <kbd>i</kbd> dans mpv quand il se termine
+        </span>
+      )}
+      {state.intro.canSkip && (
+        <button className="btn btn-primary" onClick={() => void window.myflix.skipIntro()}>
+          Passer le générique
+        </button>
+      )}
       <span className="player-time">
         {formatClock(state.position)}
         {state.duration ? ` / ${formatClock(state.duration)}` : ''}

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PlayTarget } from '@shared/types'
 import { MpvSetup } from './components/MpvSetup'
 import { PlayerBar } from './components/PlayerBar'
+import { TrashTray } from './components/TrashTray'
 import { AppContext, ScrollContext, type AppApi, type Route } from './lib/app'
-import { usePlayerState, useLibrary, useScanStatus } from './lib/data'
+import { usePlayerState, useLibrary, useScanStatus, useTrashState } from './lib/data'
 import { errorMessage, isMpvMissing } from './lib/format'
 import { Browse } from './pages/Browse'
 import { Home } from './pages/Home'
@@ -61,6 +62,7 @@ export default function App(): React.JSX.Element {
   const lib = useLibrary()
   const scan = useScanStatus()
   const player = usePlayerState()
+  const trash = useTrashState()
   const [history, setHistory] = useState<Route[]>([{ name: 'home' }])
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   const [mpvSetup, setMpvSetup] = useState(false)
@@ -223,6 +225,7 @@ export default function App(): React.JSX.Element {
           {page}
         </main>
         {player && <PlayerBar state={player} />}
+        <TrashTray state={trash} raised={!!player?.active} />
         {toastMsg && (
           <div className="toast" role="status">
             {toastMsg}

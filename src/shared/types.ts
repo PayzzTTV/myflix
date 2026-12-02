@@ -35,14 +35,38 @@ export const DEFAULT_SETTINGS: AppSettings = {
   minFileSizeMB: 50
 }
 
+/** Intro (opening credits) markers, set once and reused for the whole show. */
+export interface IntroMarkers {
+  /** seconds from the start of the episode */
+  start: number
+  end: number
+  /** same markers as a share of the episode duration (null if unknown) */
+  startPct: number | null
+  endPct: number | null
+  /** duration of the episode the markers were set on */
+  refDuration: number | null
+}
+
 export interface ShowPrefs {
   autoplay?: boolean
   endAction?: EndAction
+  intro?: IntroMarkers
+  /** skip the intro without asking once markers exist */
+  autoSkipIntro?: boolean
   absoluteNumbering?: boolean
   /** audio language picked by hand during playback (normalized code) */
   audioLang?: string
   /** subtitle language picked by hand during playback, or 'off' */
   subLang?: string
+}
+
+/** Patch sent by the UI: null resets a value to its default. */
+export type ShowPrefsPatch = {
+  autoplay?: boolean
+  endAction?: EndAction | null
+  absoluteNumbering?: boolean
+  autoSkipIntro?: boolean
+  intro?: { start: number; end: number } | null
 }
 
 export type PlayTarget = { kind: 'episode'; episodeId: number } | { kind: 'movie'; movieKey: string }
@@ -58,6 +82,14 @@ export interface PlayerState {
   paused: boolean
   /** seconds left before the next episode, when a countdown is running */
   countdown: number | null
+  intro: {
+    /** the show has intro markers */
+    marked: boolean
+    /** the user is marking the intro (start set, waiting for the end) */
+    marking: boolean
+    /** playback is inside the intro: "Passer le générique" is available */
+    canSkip: boolean
+  }
 }
 
 export interface PlayerClosed {
@@ -212,4 +244,26 @@ export interface ShowCorrection {
   mergeInto?: string
   /** all files of this show are actually movies */
   asMovies?: boolean
+}
+
+/** Finished episodes moved to the Trash, undo and folder clean-up proposals. */
+export interface TrashNotice {
+  id: number
+  kind: 'trashed' | 'restored' | 'kept' | 'manual' | 'error'
+  text: string
+}
+
+export interface FolderProposal {
+  id: number
+  path: string
+  name: string
+  /** what is left in it (sub-titles, nfo, images…) */
+  leftovers: string[]
+}
+
+export interface TrashState {
+  /** last thing that can be undone in this session */
+  undo: { label: string; count: number } | null
+  notice: TrashNotice | null
+  folders: FolderProposal[]
 }

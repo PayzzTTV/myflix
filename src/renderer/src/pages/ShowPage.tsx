@@ -1,12 +1,13 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { EpisodeItem, LibrarySnapshot, PlayerState, ShowDetail, ShowPrefs } from '@shared/types'
+import type { EndAction, EpisodeItem, LibrarySnapshot, PlayerState, ShowDetail, ShowPrefsPatch } from '@shared/types'
 import { Modal } from '../components/Modal'
 import { GeneratedArt } from '../components/Poster'
 import { ScrollContext, useApp } from '../lib/app'
-import { episodeCode, errorMessage, formatDuration, formatSize, pad } from '../lib/format'
+import { useSettings } from '../lib/data'
+import { episodeCode, errorMessage, formatClock, formatDuration, formatSize, pad, parseClock } from '../lib/format'
 
-function EpisodeRow({ show, ep, playing }: { show: ShowDetail; ep: EpisodeItem; playing: boolean }): React.JSX.Element {
+function EpisodeRow({ ep, playing, dimWatched }: { ep: EpisodeItem; playing: boolean; dimWatched: boolean }): React.JSX.Element {
   const { play, toast } = useApp()
   const pct = ep.duration && ep.position ? Math.min(100, (ep.position / ep.duration) * 100) : 0
   const copies = ep.files.length
@@ -44,7 +45,7 @@ function EpisodeRow({ show, ep, playing }: { show: ShowDetail; ep: EpisodeItem; 
 
   return (
     <button
-      className={`ep-row ${ep.watched ? 'is-watched' : ''} ${playing ? 'is-playing' : ''}`}
+      className={`ep-row ${ep.watched && dimWatched ? 'is-watched' : ''} ${playing ? 'is-playing' : ''}`}
       data-nav-item
       disabled={false}
       aria-disabled={!ep.available}
@@ -76,7 +77,7 @@ function EpisodeRow({ show, ep, playing }: { show: ShowDetail; ep: EpisodeItem; 
   )
 }
 
-function EpisodeList({ show, episodes, playingId }: { show: ShowDetail; episodes: EpisodeItem[]; playingId: number | null }): React.JSX.Element {
+function EpisodeList({ episodes, playingId, dimWatched }: { episodes: EpisodeItem[]; playingId: number | null; dimWatched: boolean }): React.JSX.Element {
   const scrollRef = useContext(ScrollContext)
   const listRef = useRef<HTMLDivElement>(null)
   const [offset, setOffset] = useState(0)
@@ -98,7 +99,7 @@ function EpisodeList({ show, episodes, playingId }: { show: ShowDetail; episodes
         const ep = episodes[row.index]
         return (
           <div key={ep.id} className="ep-slot" data-nav-row style={{ transform: `translateY(${row.start - offset}px)`, height: row.size }}>
-            <EpisodeRow show={show} ep={ep} playing={ep.id === playingId} />
+            <EpisodeRow ep={ep} playing={ep.id === playingId} dimWatched={dimWatched} />
           </div>
         )
       })}
@@ -108,6 +109,7 @@ function EpisodeList({ show, episodes, playingId }: { show: ShowDetail; episodes
 
 export function ShowPage({ showKey, lib, player }: { showKey: string; lib: LibrarySnapshot; player: PlayerState | null }): React.JSX.Element {
   const { play, navigate, toast } = useApp()
+  const [settings] = useSettings()
   const [show, setShow] = useState<ShowDetail | null | undefined>(undefined)
   const [season, setSeason] = useState<number | null>(null)
   const [dialog, setDialog] = useState<'rename' | 'merge' | null>(null)
@@ -142,7 +144,13 @@ export function ShowPage({ showKey, lib, player }: { showKey: string; lib: Libra
   const allSeasons = [...new Set(show.episodes.map((e) => e.season))].sort((a, b) => (a === 0 ? 1 : b === 0 ? -1 : a - b))
   const playingId = playingHere && player?.target?.kind === 'episode' ? player.target.episodeId : null
   const next = show.next
-  const setPrefs = (p: ShowPrefs): void => void window.myflix.setShowPrefs(show.key, p).then(reload)
+  const setPrefs = (p: ShowPrefsPatch): void =>
+    void window.myflix
+      .setShowPrefs(show.key, p)
+      .then(reload)
+      .catch((err: unknown) => toast(errorMessage(err)))
+  const defaultAction: EndAction = settings?.endActionDefault ?? 'keep'
+  const endAction: EndAction = show.prefs.endAction ?? defaultAction
   const otherShows = lib.shows.filter((s) => s.key !== show.key)
 
   const more = async (): Promise<void> => {
@@ -208,14 +216,22 @@ export function ShowPage({ showKey, lib, player }: { showKey: string; lib: Libra
               <span>Après un épisode</span>
               <select
                 value={show.prefs.endAction ?? 'default'}
-                onChange={(e) => setPrefs({ endAction: e.target.value === 'default' ? undefined : (e.target.value as 'keep' | 'mark') })}
+                onChange={(e) => setPrefs({ endAction: e.target.value === 'default' ? null : (e.target.value as EndAction) })}
               >
-                <option value="default">Réglage général</option>
-                <option value="keep">Garder le fichier</option>
-                <option value="mark">Marquer comme vu</option>
+                <option value="default">Réglage général ({END_ACTION_LABEL[defaultAction].toLowerCase()})</option>
+                <option value="keep">{END_ACTION_LABEL.keep}</option>
+                <option value="mark">{END_ACTION_LABEL.mark}</option>
+                <option value="trash">{END_ACTION_LABEL.trash}</option>
               </select>
             </label>
+            {endAction === 'trash' && (
+              <p className="pref-note">
+                Une fois vu jusqu’au bout, l’épisode part dans la Corbeille de macOS, jamais pendant sa lecture.
+                {settings?.confirmTrash ? ' Myflix te le demande quand tu fermes la fenêtre de lecture.' : ' Sans confirmation : tu peux annuler tant que Myflix est ouvert.'}
+              </p>
+            )}
           </div>
+          <IntroBox show={show} setPrefs={setPrefs} />
         </div>
       </div>
 
@@ -229,7 +245,7 @@ export function ShowPage({ showKey, lib, player }: { showKey: string; lib: Libra
         </div>
       )}
       {allSeasons.length <= 1 && <h2 className="season-heading">{season === 0 ? 'Épisodes spéciaux' : `Saison ${season ?? 1}`}</h2>}
-      <EpisodeList show={show} episodes={episodes} playingId={playingId} />
+      <EpisodeList episodes={episodes} playingId={playingId} dimWatched={endAction !== 'keep'} />
       <p className="hint">Clic droit sur un épisode pour le marquer comme vu, l’afficher dans le Finder ou choisir une autre copie.</p>
 
       {dialog === 'rename' && <RenameDialog show={show} onClose={() => setDialog(null)} />}
@@ -243,6 +259,65 @@ export function ShowPage({ showKey, lib, player }: { showKey: string; lib: Libra
           }}
         />
       )}
+    </div>
+  )
+}
+
+const END_ACTION_LABEL: Record<EndAction, string> = {
+  keep: 'Garder le fichier',
+  mark: 'Marquer comme vu',
+  trash: 'Mettre à la corbeille'
+}
+
+/** Intro markers: set with "i" during playback, editable here, shared by the whole show. */
+function IntroBox({ show, setPrefs }: { show: ShowDetail; setPrefs: (p: ShowPrefsPatch) => void }): React.JSX.Element {
+  const intro = show.prefs.intro
+  const [start, setStart] = useState('')
+  const [end, setEnd] = useState('')
+  useEffect(() => {
+    setStart(intro ? formatClock(intro.start) : '')
+    setEnd(intro ? formatClock(intro.end) : '')
+  }, [intro?.start, intro?.end])
+
+  if (!intro) {
+    return (
+      <div className="intro-box">
+        <h3>Générique</h3>
+        <span>
+          Pas encore repéré. Pendant un épisode, appuie sur <kbd>i</kbd> au début du générique, puis sur <kbd>i</kbd> à la fin : Myflix le retient pour toute la série.
+        </span>
+      </div>
+    )
+  }
+  const s = parseClock(start)
+  const e = parseClock(end)
+  const valid = s !== null && e !== null && e - s >= 3
+  const commit = (): void => {
+    // Fields show whole seconds: save only what the user actually edited.
+    const changed = start !== formatClock(intro.start) || end !== formatClock(intro.end)
+    if (valid && changed) {
+      setPrefs({ intro: { start: start !== formatClock(intro.start) ? s : intro.start, end: end !== formatClock(intro.end) ? e : intro.end } })
+    }
+  }
+  const onKey = (ev: React.KeyboardEvent): void => {
+    if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur()
+  }
+  return (
+    <div className="intro-box">
+      <h3>Générique</h3>
+      <span className="intro-times">
+        de
+        <input aria-label="Début du générique" value={start} aria-invalid={!valid} onChange={(ev) => setStart(ev.target.value)} onBlur={commit} onKeyDown={onKey} />
+        à
+        <input aria-label="Fin du générique" value={end} aria-invalid={!valid} onChange={(ev) => setEnd(ev.target.value)} onBlur={commit} onKeyDown={onKey} />
+      </span>
+      <label className="switch">
+        <input type="checkbox" checked={show.prefs.autoSkipIntro === true} onChange={(ev) => setPrefs({ autoSkipIntro: ev.target.checked })} />
+        <span>Le passer automatiquement</span>
+      </label>
+      <button className="btn btn-quiet btn-small" onClick={() => setPrefs({ intro: null })}>
+        Réinitialiser
+      </button>
     </div>
   )
 }

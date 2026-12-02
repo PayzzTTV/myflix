@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, normalize, sep } from 'node:path'
 import type {
   AppSettings,
   Correction,
+  EndAction,
   EpisodeItem,
   FileCorrection,
   FileInfo,
@@ -17,6 +18,7 @@ import type {
   ShowCorrection,
   ShowDetail,
   ShowPrefs,
+  ShowPrefsPatch,
   ShowSummary
 } from '@shared/types'
 import type { DB } from '../db'
@@ -24,6 +26,7 @@ import { homedir } from 'node:os'
 import { classify, rankFiles, showKeyFor, type Corrections } from './classify'
 import { isGenericFolder, matchEpisode, matchSeasonFolder } from './parser'
 import { computeNextUp } from './progress'
+import { makeIntroMarkers } from '../player/intro'
 import { DEFAULT_SETTLE_MS, scanLibraryFolder, type ScannedFile } from './scanner'
 
 interface FolderRow {
@@ -486,17 +489,71 @@ export class LibraryService extends EventEmitter {
     this.reclassify()
   }
 
-  setShowPrefs(showKey: string, prefs: ShowPrefs): ShowPrefs {
+  private readPrefs(showKey: string): ShowPrefs {
     const row = this.db.prepare('SELECT prefs FROM shows WHERE key = ?').get(showKey) as { prefs: string } | undefined
     if (!row) throw new Error('Série inconnue.')
-    const cur = parseJson<ShowPrefs>(row.prefs, {})
-    const next: ShowPrefs = { ...cur }
-    if (typeof prefs.autoplay === 'boolean') next.autoplay = prefs.autoplay
-    if (prefs.endAction && ['keep', 'mark', 'trash'].includes(prefs.endAction)) next.endAction = prefs.endAction
-    if (typeof prefs.absoluteNumbering === 'boolean') next.absoluteNumbering = prefs.absoluteNumbering
-    this.db.prepare('UPDATE shows SET prefs = ? WHERE key = ?').run(JSON.stringify(next), showKey)
+    return parseJson<ShowPrefs>(row.prefs, {})
+  }
+
+  private writePrefs(showKey: string, prefs: ShowPrefs): void {
+    this.db.prepare('UPDATE shows SET prefs = ? WHERE key = ?').run(JSON.stringify(prefs), showKey)
+  }
+
+  /** Applies a validated patch from the UI; `null` puts a value back to its default. */
+  setShowPrefs(showKey: string, patch: ShowPrefsPatch): ShowPrefs {
+    const next: ShowPrefs = { ...this.readPrefs(showKey) }
+    if (typeof patch.autoplay === 'boolean') next.autoplay = patch.autoplay
+    if (patch.endAction === null) delete next.endAction
+    else if (patch.endAction && ['keep', 'mark', 'trash'].includes(patch.endAction)) next.endAction = patch.endAction
+    if (typeof patch.absoluteNumbering === 'boolean') next.absoluteNumbering = patch.absoluteNumbering
+    if (typeof patch.autoSkipIntro === 'boolean') next.autoSkipIntro = patch.autoSkipIntro
+    if (patch.intro === null) delete next.intro
+    else if (patch.intro) next.intro = makeIntroMarkers(patch.intro.start, patch.intro.end, next.intro?.refDuration ?? this.typicalDuration(showKey))
+    this.writePrefs(showKey, next)
     this.emit('changed')
     return next
+  }
+
+  getShowPrefs(showKey: string): ShowPrefs {
+    try {
+      return this.readPrefs(showKey)
+    } catch {
+      return {}
+    }
+  }
+
+  /** Intro markers set with the "i" key during playback. */
+  setIntroMarkers(showKey: string, start: number, end: number, duration: number | null): ShowPrefs {
+    const next: ShowPrefs = { ...this.readPrefs(showKey), intro: makeIntroMarkers(start, end, duration) }
+    this.writePrefs(showKey, next)
+    this.emit('changed')
+    return next
+  }
+
+  private typicalDuration(showKey: string): number | null {
+    const rows = this.db.prepare('SELECT duration FROM episodes WHERE show_key = ? AND duration > 0 ORDER BY duration').all(showKey) as { duration: number }[]
+    return rows.length ? rows[Math.floor(rows.length / 2)].duration : null
+  }
+
+  /** What to do with a finished episode of this show (its own setting, else the global default). */
+  endActionFor(showKey: string): EndAction {
+    try {
+      return this.readPrefs(showKey).endAction ?? this.getSettings().endActionDefault
+    } catch {
+      return 'keep'
+    }
+  }
+
+  /** Library folder (reachable right now) that contains `path`, or null. */
+  libraryRootOf(path: string): string | null {
+    const p = normalize(path)
+    const folders = this.db.prepare('SELECT path FROM library_folders WHERE online = 1').all() as { path: string }[]
+    return folders.find((f) => isInside(p, f.path))?.path ?? null
+  }
+
+  /** What the last scan recorded for this file (to make sure it was not replaced since). */
+  fileRecord(path: string): { size: number; kind: 'episode' | 'movie' } | null {
+    return (this.db.prepare('SELECT size, kind FROM files WHERE path = ?').get(path) as { size: number; kind: 'episode' | 'movie' } | undefined) ?? null
   }
 
   setWatched(target: { episodeId?: number; movieKey?: string }, watched: boolean): void {
@@ -764,10 +821,10 @@ export class LibraryService extends EventEmitter {
 
   /** Remembers a manual audio/subtitle choice for a whole show. */
   setTrackPref(showKey: string, pref: { audioLang?: string; subLang?: string }): void {
-    const row = this.db.prepare('SELECT prefs FROM shows WHERE key = ?').get(showKey) as { prefs: string } | undefined
-    if (!row) return
-    const cur = parseJson<ShowPrefs>(row.prefs, {})
-    this.db.prepare('UPDATE shows SET prefs = ? WHERE key = ?').run(JSON.stringify({ ...cur, ...pref }), showKey)
+    try {
+      this.writePrefs(showKey, { ...this.readPrefs(showKey), ...pref })
+    } catch {
+      /* show gone meanwhile */
+    }
   }
-
 }

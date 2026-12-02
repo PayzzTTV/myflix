@@ -94,6 +94,7 @@ main.main-over { top: 0; }
 .btn-primary { background: var(--projecteur); color: var(--projecteur-ink); }
 .btn-primary:hover { background: #f6bb5c; }
 .btn-big { padding: 12px 22px; font-size: 16px; border-radius: 10px; }
+.btn-small { padding: 6px 12px; font-size: 13.5px; border-radius: 7px; }
 .btn-quiet { background: none; color: var(--penombre); }
 .btn-quiet:hover { color: var(--ecran); background: rgb(255 255 255 / 0.06); }
 .link { background: none; border: 0; padding: 0; color: var(--penombre); font-weight: 500; }
@@ -202,6 +203,19 @@ main.main-over { top: 0; }
 .switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; }
 .switch input { accent-color: var(--projecteur); width: 16px; height: 16px; }
 .pref-select { display: inline-flex; align-items: center; gap: 10px; }
+.pref-note { flex-basis: 100%; margin: -2px 0 0; font-size: 13px; color: var(--penombre); max-width: 64ch; }
+
+/* intro markers on the show page */
+.intro-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 16px; font-size: 14px; color: var(--penombre); }
+.intro-box h3 { margin: 0; font: 700 16px var(--display); color: var(--ecran); }
+.intro-times { display: inline-flex; align-items: center; gap: 8px; }
+.intro-times input {
+  width: 64px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--fauteuil-hi);
+  background: var(--rideau); color: var(--ecran); font: inherit; font-variant-numeric: tabular-nums; text-align: center;
+}
+.intro-times input:focus { outline: none; border-color: var(--projecteur); }
+.intro-times input[aria-invalid='true'] { border-color: var(--danger); }
+kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 5px; background: var(--fauteuil); color: var(--ecran); font: 700 12.5px/1.6 var(--text); text-align: center; }
 select { background: var(--rideau); border: 1px solid var(--fauteuil-hi); border-radius: 7px; padding: 5px 8px; }
 .file-line { display: flex; gap: 14px; align-items: baseline; margin-top: 18px; font-size: 13.5px; }
 
@@ -270,6 +284,18 @@ select { background: var(--rideau); border: 1px solid var(--fauteuil-hi); border
 
 .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 60; padding: 10px 18px; border-radius: 9px; background: var(--ecran); color: var(--salle); font-weight: 600; box-shadow: 0 10px 30px rgb(0 0 0 / 0.4); }
 
+/* ---------------------------------------------------------------- trash tray */
+.tray { position: fixed; left: 16px; bottom: 16px; z-index: 35; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 32px)); }
+.tray-raised { bottom: 96px; }
+.tray-card {
+  padding: 14px 16px 12px; border-radius: 11px; background: rgb(46 38 33 / 0.97); backdrop-filter: blur(12px);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.45); border-left: 3px solid var(--fauteuil-hi);
+}
+.tray-card p { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
+.tray-trashed, .tray-restored { border-left-color: var(--projecteur); }
+.tray-error { border-left-color: var(--danger); }
+.tray-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
 /* ---------------------------------------------------------------- player bar */
 .player-bar {
   position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 30;
@@ -284,4 +310,5 @@ select { background: var(--rideau); border: 1px solid var(--fauteuil-hi); border
 .player-text strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player-text span { color: var(--penombre); font-size: 13px; }
 .player-time { color: var(--penombre); font-variant-numeric: tabular-nums; font-size: 13px; }
+.player-note { color: var(--projecteur); font-size: 13px; }
 .player-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--projecteur); transition: width 1s linear; }

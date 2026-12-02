@@ -1,12 +1,13 @@
 import type { LibrarySnapshot } from '@shared/types'
 import { useApp } from '../lib/app'
-import { useMpvStatus, useSettings } from '../lib/data'
+import { useMpvStatus, useSettings, useTrashState } from '../lib/data'
 import { errorMessage } from '../lib/format'
 
 export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
   const { toast, showMpvSetup } = useApp()
   const [settings, update] = useSettings()
   const mpv = useMpvStatus()
+  const trash = useTrashState()
   const add = (): void => void window.myflix.addFolder().catch((e: unknown) => toast(errorMessage(e)))
 
   return (
@@ -84,13 +85,34 @@ export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Eleme
                 ))}
               </select>
             </label>
+          </section>
+
+          <section className="set-section">
+            <h2>Épisodes terminés</h2>
+            <p className="dim">Réglage par défaut. Chaque série peut avoir le sien, sur sa fiche.</p>
             <label className="set-row">
-              <span>Après un épisode (par défaut)</span>
-              <select value={settings.endActionDefault === 'trash' ? 'mark' : settings.endActionDefault} onChange={(e) => update({ endActionDefault: e.target.value as 'keep' | 'mark' })}>
+              <span>Quand un épisode est vu jusqu’au bout</span>
+              <select value={settings.endActionDefault} onChange={(e) => update({ endActionDefault: e.target.value as 'keep' | 'mark' | 'trash' })}>
                 <option value="keep">Garder le fichier</option>
-                <option value="mark">Marquer comme vu</option>
+                <option value="mark">Le marquer comme vu (grisé)</option>
+                <option value="trash">Le mettre à la corbeille</option>
               </select>
             </label>
+            <label className="set-row switch">
+              <input type="checkbox" checked={settings.confirmTrash} onChange={(e) => update({ confirmTrash: e.target.checked })} />
+              <span>Me demander confirmation avant de mettre à la corbeille</span>
+            </label>
+            <p className="dim">
+              Un fichier ne part jamais pendant sa lecture, seulement une fois l’épisode terminé, et uniquement s’il est dans un dossier de la bibliothèque. Il va dans la Corbeille
+              de macOS : rien n’est supprimé définitivement. Avec la confirmation, Myflix pose la question quand tu fermes la fenêtre de lecture.
+            </p>
+            {trash?.undo && (
+              <div className="actions">
+                <button className="btn" onClick={() => void window.myflix.undoTrash()}>
+                  Remettre {trash.undo.label}
+                </button>
+              </div>
+            )}
           </section>
 
           <section className="set-section">
@@ -144,6 +166,8 @@ export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Eleme
               <dt>↑ ↓</dt><dd>Volume</dd>
               <dt>f</dt><dd>Plein écran</dd>
               <dt>n / p</dt><dd>Épisode suivant ou précédent</dd>
+              <dt>i</dt><dd>Passer le générique (la première fois : i au début, puis i à la fin)</dd>
+              <dt>Maj + I</dt><dd>Repérer à nouveau le générique</dd>
               <dt>m</dt><dd>Couper le son</dd>
               <dt>j / v</dt><dd>Changer les sous-titres ou l’audio</dd>
               <dt>Échap</dt><dd>Annuler l’épisode suivant</dd>

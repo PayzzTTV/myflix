@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AppSettings, EpisodeItem, PlayerClosed, PlayerState, PlayTarget } from '@shared/types'
+import type { AppSettings, EpisodeItem, IntroMarkers, PlayerClosed, PlayerState, PlayTarget, ShowPrefs } from '@shared/types'
+import { formatClock, introWindow, isInIntro } from './intro'
 import type { LibraryService } from '../library/service'
 import { RESUME_MIN_SECONDS } from '../library/progress'
 import { findMpv, MpvProcess, type MpvEvent } from './mpv'
@@ -36,6 +37,19 @@ interface Current extends Playable {
   paused: boolean
   watchedMarked: boolean
   finished: boolean
+  /** intro already skipped (or offered) for this file: never twice */
+  introSkipped: boolean
+  introOffered: boolean
+}
+
+/** A file mpv no longer has open (replaced by another one, or mpv closed). */
+export interface ReleasedFile {
+  target: PlayTarget
+  showKey: string | null
+  path: string
+  label: string
+  /** played to the end (>= 92 %) */
+  watched: boolean
 }
 
 function pad(n: number): string {
@@ -45,7 +59,7 @@ function pad(n: number): string {
 /**
  * Drives a single mpv window: loads files, resumes, saves the position,
  * chains episodes (same window, no restart) and handles Myflix shortcuts.
- * Emits 'state' (PlayerState) and 'closed' (PlayerClosed).
+ * Emits 'state' (PlayerState), 'released' (ReleasedFile) and 'closed' (PlayerClosed).
  */
 export class PlayerController extends EventEmitter {
   private mpv: MpvProcess | null = null
@@ -60,6 +74,9 @@ export class PlayerController extends EventEmitter {
   private pendingNext: EpisodeItem | null = null
   private askingStillThere = false
   private streak = 0
+  /** start of the intro, while the user is marking it with "i" */
+  private introMarkStart: number | null = null
+  private introCanSkip = false
 
   constructor(
     private readonly library: LibraryService,
@@ -80,8 +97,26 @@ export class PlayerController extends EventEmitter {
       position: c?.position ?? 0,
       duration: c?.duration ?? null,
       paused: c?.paused ?? false,
-      countdown: this.countdown
+      countdown: this.countdown,
+      intro: {
+        marked: !!this.introMarkers(),
+        marking: this.introMarkStart !== null,
+        canSkip: this.introCanSkip
+      }
     }
+  }
+
+  /** Path of the file mpv has open right now (never touched while open). */
+  get currentPath(): string | null {
+    return this.cur?.path ?? null
+  }
+
+  get active(): boolean {
+    return !!this.mpv?.alive || !!this.starting
+  }
+
+  osd(text: string, ms = 3000): void {
+    this.mpv?.osd(text, ms)
   }
 
   private emitState(): void {
@@ -194,9 +229,12 @@ export class PlayerController extends EventEmitter {
     this.cancelCountdown()
     this.pendingNext = null
     this.askingStillThere = false
-    if (this.cur && !this.cur.finished) this.saveNow()
+    const prev = this.cur
+    if (prev && !prev.finished) this.saveNow()
     const mpv = await this.ensureMpv()
-    this.cur = { ...item, position: startAt, duration: null, paused: false, watchedMarked: false, finished: false }
+    this.cur = { ...item, position: startAt, duration: null, paused: false, watchedMarked: false, finished: false, introSkipped: false, introOffered: false }
+    this.introMarkStart = null
+    this.introCanSkip = false
     this.tracks = []
     this.tracksAppliedAt = Number.MAX_SAFE_INTEGER // ignore track changes until ours are applied
     mpv.set('force-media-title', `${item.title} — ${item.subtitle}`)
@@ -204,6 +242,18 @@ export class PlayerController extends EventEmitter {
     await mpv.command('loadfile', item.path, 'replace', -1, `start=${Math.max(0, Math.floor(startAt))}`)
     this.library.touchPlayed(item.target)
     this.emitState()
+    if (prev && prev.path !== item.path) this.release(prev)
+  }
+
+  private release(c: Current): void {
+    const released: ReleasedFile = {
+      target: c.target,
+      showKey: c.showKey,
+      path: c.path,
+      label: c.showKey ? `${c.title} ${c.subtitle.split(' — ')[0]}` : c.title,
+      watched: c.watchedMarked
+    }
+    this.emit('released', released)
   }
 
   // -------------------------------------------------------------------------
@@ -255,7 +305,103 @@ export class PlayerController extends EventEmitter {
       c.watchedMarked = true
       this.library.markFinished(c.target, c.duration)
     }
+    this.checkIntro(pos)
     if (Date.now() - this.lastSave >= SAVE_EVERY_MS) this.saveNow()
+  }
+
+  // -------------------------------------------------------------------------
+  // Intro ("Passer le générique")
+  // -------------------------------------------------------------------------
+
+  private prefsCache: { key: string; at: number; prefs: ShowPrefs } | null = null
+
+  /** Show prefs of the current episode, cached briefly (time-pos fires many times per second). */
+  private showPrefs(): ShowPrefs {
+    const key = this.cur?.showKey
+    if (!key) return {}
+    const now = Date.now()
+    if (this.prefsCache?.key !== key || now - this.prefsCache.at > 1000) {
+      this.prefsCache = { key, at: now, prefs: this.library.getShowPrefs(key) }
+    }
+    return this.prefsCache.prefs
+  }
+
+  private introMarkers(): IntroMarkers | undefined {
+    return this.showPrefs().intro
+  }
+
+  private introWindowNow(): { start: number; end: number } | null {
+    const m = this.introMarkers()
+    return m ? introWindow(m, this.cur?.duration ?? null) : null
+  }
+
+  /** Offers (or does) the skip when playback enters the intro. */
+  private checkIntro(pos: number): void {
+    const c = this.cur!
+    const w = c.showKey && this.introMarkStart === null ? this.introWindowNow() : null
+    const inside = !!w && !c.introSkipped && isInIntro(pos, w)
+    if (inside !== this.introCanSkip) {
+      this.introCanSkip = inside
+      this.emitState()
+    }
+    if (!inside || !w) return
+    const auto = this.showPrefs().autoSkipIntro === true
+    if (auto) {
+      this.skipIntroTo(w.end, 'Générique passé')
+    } else if (!c.introOffered) {
+      c.introOffered = true
+      this.mpv?.osd('Générique — appuie sur i pour le passer', Math.min(8000, Math.max(2000, (w.end - pos) * 1000)))
+    }
+  }
+
+  private skipIntroTo(end: number, message: string): void {
+    const c = this.cur
+    if (!c) return
+    c.introSkipped = true
+    this.introCanSkip = false
+    this.mpv?.command('seek', end, 'absolute').catch(() => undefined)
+    this.mpv?.osd(message, 1500)
+    this.emitState()
+  }
+
+  /** "Passer le générique" button in Myflix: skips only when inside the intro. */
+  skipIntro(): void {
+    const w = this.introWindowNow()
+    if (this.cur && w && isInIntro(this.cur.position, w)) this.skipIntroTo(w.end, 'Générique passé')
+  }
+
+  /** "i": skip the intro, or mark its start then its end the first time. */
+  private onIntroKey(remark: boolean): void {
+    const c = this.cur
+    if (!c) return
+    if (!c.showKey) {
+      this.mpv?.osd('Passer le générique marche pour les séries', 2000)
+      return
+    }
+    const pos = c.position
+    if (this.introMarkStart !== null) {
+      // second press: end of the intro
+      try {
+        this.library.setIntroMarkers(c.showKey, this.introMarkStart, pos, c.duration)
+        this.prefsCache = null
+        this.mpv?.osd(`Générique repéré de ${formatClock(this.introMarkStart)} à ${formatClock(pos)}\nIl sera proposé sur tous les épisodes de la série`, 4000)
+        c.introSkipped = true
+        this.introMarkStart = null
+      } catch (err) {
+        this.mpv?.osd(`${err instanceof Error ? err.message : 'Repère invalide'}\nAppuie sur i à la fin du générique`, 3000)
+      }
+      this.emitState()
+      return
+    }
+    const w = this.introWindowNow()
+    if (w && !remark) {
+      if (pos >= Math.max(0, w.start - 5) && pos < w.end) this.skipIntroTo(w.end, 'Générique passé')
+      else this.mpv?.osd(`Générique repéré de ${formatClock(w.start)} à ${formatClock(w.end)}\nMaj + I pour le repérer à nouveau`, 3000)
+      return
+    }
+    this.introMarkStart = pos
+    this.mpv?.osd(`Début du générique posé à ${formatClock(pos)}\nAppuie sur i quand il se termine`, 4000)
+    this.emitState()
   }
 
   private saveNow(): void {
@@ -417,7 +563,10 @@ export class PlayerController extends EventEmitter {
         }
         break
       case 'intro':
-        this.mpv?.osd('Passer le générique : arrive au jalon 4', 2000)
+        this.onIntroKey(false)
+        break
+      case 'intro-mark':
+        this.onIntroKey(true)
         break
     }
   }
@@ -434,7 +583,10 @@ export class PlayerController extends EventEmitter {
     this.cur = null
     this.pendingNext = null
     this.askingStillThere = false
+    this.introMarkStart = null
+    this.introCanSkip = false
     this.emitState()
+    if (c) this.release(c)
     const closed: PlayerClosed = {
       showKey: c?.showKey ?? null,
       movieKey: c?.target.kind === 'movie' ? c.target.movieKey : null
