@@ -1,0 +1,121 @@
+import Database from 'better-sqlite3'
+
+export type DB = Database.Database
+
+/**
+ * Ordered schema migrations. Each entry runs once, in a transaction, and bumps
+ * PRAGMA user_version. Never edit a shipped migration: append a new one.
+ */
+const MIGRATIONS: string[] = [
+  /* 1 */ `
+  CREATE TABLE settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  CREATE TABLE library_folders (
+    id           INTEGER PRIMARY KEY,
+    path         TEXT NOT NULL UNIQUE,
+    added_at     INTEGER NOT NULL,
+    last_scan_at INTEGER,
+    online       INTEGER NOT NULL DEFAULT 1
+  );
+
+  -- One row per video file found on disk (or known but on an unplugged disk).
+  CREATE TABLE files (
+    id            INTEGER PRIMARY KEY,
+    path          TEXT NOT NULL UNIQUE,
+    folder_id     INTEGER NOT NULL REFERENCES library_folders(id) ON DELETE CASCADE,
+    rel_path      TEXT NOT NULL,
+    fingerprint   TEXT NOT NULL,
+    size          INTEGER NOT NULL,
+    mtime         INTEGER NOT NULL,
+    present       INTEGER NOT NULL DEFAULT 1,
+    kind          TEXT NOT NULL CHECK (kind IN ('episode', 'movie')),
+    show_key      TEXT,
+    season        INTEGER,
+    episode       INTEGER,
+    episode_end   INTEGER,
+    episode_title TEXT,
+    movie_key     TEXT,
+    resolution    INTEGER,
+    absolute      INTEGER NOT NULL DEFAULT 0,
+    review        TEXT NOT NULL DEFAULT '[]',
+    added_at      INTEGER NOT NULL,
+    last_seen_at  INTEGER NOT NULL
+  );
+  CREATE INDEX files_show ON files(show_key, season, episode);
+  CREATE INDEX files_movie ON files(movie_key);
+  CREATE INDEX files_fingerprint ON files(fingerprint);
+
+  -- Shows and movies are logical items: they survive their files (history is kept).
+  CREATE TABLE shows (
+    key        TEXT PRIMARY KEY,
+    title      TEXT NOT NULL,
+    year       INTEGER,
+    prefs      TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE episodes (
+    id             INTEGER PRIMARY KEY,
+    show_key       TEXT NOT NULL,
+    season         INTEGER NOT NULL,
+    episode        INTEGER NOT NULL,
+    title          TEXT,
+    watched        INTEGER NOT NULL DEFAULT 0,
+    watched_at     INTEGER,
+    position       REAL NOT NULL DEFAULT 0,
+    duration       REAL,
+    last_played_at INTEGER,
+    created_at     INTEGER NOT NULL,
+    UNIQUE (show_key, season, episode)
+  );
+
+  CREATE TABLE movies (
+    key            TEXT PRIMARY KEY,
+    title          TEXT NOT NULL,
+    year           INTEGER,
+    prefs          TEXT NOT NULL DEFAULT '{}',
+    watched        INTEGER NOT NULL DEFAULT 0,
+    watched_at     INTEGER,
+    position       REAL NOT NULL DEFAULT 0,
+    duration       REAL,
+    last_played_at INTEGER,
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL
+  );
+
+  -- Manual corrections ("À vérifier"), durable and applied over detection.
+  --   scope 'file'   target = file fingerprint  data = FileCorrection
+  --   scope 'show'   target = show key          data = ShowCorrection
+  --   scope 'prefer' target = file fingerprint  data = {}  (preferred duplicate)
+  CREATE TABLE corrections (
+    scope      TEXT NOT NULL,
+    target     TEXT NOT NULL,
+    data       TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (scope, target)
+  );
+  `
+]
+
+export function openDatabase(file: string): DB {
+  const db = new Database(file)
+  db.pragma('journal_mode = WAL') // crash-safe, concurrent reads
+  db.pragma('synchronous = NORMAL')
+  db.pragma('foreign_keys = ON')
+  migrate(db)
+  return db
+}
+
+export function migrate(db: DB): void {
+  const current = db.pragma('user_version', { simple: true }) as number
+  for (let v = current; v < MIGRATIONS.length; v++) {
+    db.transaction(() => {
+      db.exec(MIGRATIONS[v])
+      db.pragma(`user_version = ${v + 1}`)
+    })()
+  }
+}

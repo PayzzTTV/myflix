@@ -1,0 +1,215 @@
+// Types shared between the main process, the preload script and the UI.
+
+export type EndAction = 'keep' | 'mark' | 'trash'
+
+export interface AppSettings {
+  /** Default "finished episode" behaviour for shows without their own setting */
+  endActionDefault: EndAction
+  /** Seconds before the next episode starts */
+  countdownSeconds: number
+  /** Ask "Tu es toujours là ?" after N episodes in a row (0 = never) */
+  stillWatchingAfter: number
+  /** Ask before moving a finished episode to the Trash */
+  confirmTrash: boolean
+  /** Preferred audio: French dub or original version */
+  audioPref: 'vf' | 'vo'
+  /** Preferred subtitle language ('none' = off) */
+  subtitlePref: 'fr' | 'en' | 'none'
+  /** Only forced subtitles when the audio is French */
+  forcedSubsOnlyWithVF: boolean
+  /** Always original audio + French subtitles (overrides the two above) */
+  alwaysVOWithFrSubs: boolean
+  /** Files smaller than this (MB) are ignored unless alone in their folder */
+  minFileSizeMB: number
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  endActionDefault: 'keep',
+  countdownSeconds: 5,
+  stillWatchingAfter: 0,
+  confirmTrash: true,
+  audioPref: 'vf',
+  subtitlePref: 'fr',
+  forcedSubsOnlyWithVF: true,
+  alwaysVOWithFrSubs: false,
+  minFileSizeMB: 50
+}
+
+export interface ShowPrefs {
+  autoplay?: boolean
+  endAction?: EndAction
+  absoluteNumbering?: boolean
+  /** audio language picked by hand during playback (normalized code) */
+  audioLang?: string
+  /** subtitle language picked by hand during playback, or 'off' */
+  subLang?: string
+}
+
+export type PlayTarget = { kind: 'episode'; episodeId: number } | { kind: 'movie'; movieKey: string }
+
+export interface PlayerState {
+  active: boolean
+  target: PlayTarget | null
+  showKey: string | null
+  title: string
+  subtitle: string
+  position: number
+  duration: number | null
+  paused: boolean
+  /** seconds left before the next episode, when a countdown is running */
+  countdown: number | null
+}
+
+export interface PlayerClosed {
+  showKey: string | null
+  movieKey: string | null
+}
+
+export interface MpvStatus {
+  found: boolean
+  path: string | null
+}
+
+export interface LibraryFolder {
+  id: number
+  path: string
+  name: string
+  online: boolean
+  lastScanAt: number | null
+  fileCount: number
+}
+
+export type ReviewReason =
+  | 'no-title' // no usable title anywhere
+  | 'root-title' // title taken from the library root folder name
+  | 'duplicate' // several files for the same episode/movie
+  | 'movie-in-show-folder' // file without episode marker next to episodes of a show
+  | 'mixed-seasons' // show mixes explicit seasons and guessed ones
+
+export interface FileInfo {
+  id: number
+  path: string
+  fingerprint: string
+  relPath: string
+  folderId: number
+  size: number
+  resolution: number | null
+  present: boolean
+  /** the library folder is not reachable (external disk unplugged) */
+  offline: boolean
+  preferred: boolean
+}
+
+export interface EpisodeItem {
+  id: number
+  showKey: string
+  season: number
+  episode: number
+  episodeEnd: number | null
+  title: string | null
+  watched: boolean
+  position: number
+  duration: number | null
+  lastPlayedAt: number | null
+  files: FileInfo[]
+  /** at least one copy is playable right now */
+  available: boolean
+}
+
+export interface NextUp {
+  episodeId: number
+  season: number
+  episode: number
+  position: number
+  resume: boolean
+}
+
+export interface ShowSummary {
+  key: string
+  title: string
+  year: number | null
+  seasons: number[]
+  episodeCount: number
+  watchedCount: number
+  /** every copy lives on a library folder that is not reachable */
+  offline: boolean
+  needsReview: boolean
+  addedAt: number
+  lastPlayedAt: number | null
+  next: NextUp | null
+  prefs: ShowPrefs
+}
+
+export interface ShowDetail extends ShowSummary {
+  episodes: EpisodeItem[]
+}
+
+export interface MovieSummary {
+  key: string
+  title: string
+  year: number | null
+  watched: boolean
+  position: number
+  duration: number | null
+  addedAt: number
+  lastPlayedAt: number | null
+  offline: boolean
+  available: boolean
+  files: FileInfo[]
+  needsReview: boolean
+}
+
+export interface ReviewItem {
+  fileId: number
+  path: string
+  relPath: string
+  fingerprint: string
+  reasons: ReviewReason[]
+  kind: 'episode' | 'movie'
+  showKey: string | null
+  movieKey: string | null
+  title: string
+  season: number | null
+  episode: number | null
+}
+
+export interface LibrarySnapshot {
+  shows: ShowSummary[]
+  movies: MovieSummary[]
+  review: ReviewItem[]
+  folders: LibraryFolder[]
+}
+
+export interface ScanStatus {
+  running: boolean
+  lastScanAt: number | null
+  filesFound: number
+  inProgress: number
+  error: string | null
+}
+
+/** Manual corrections, stored durably and applied over automatic detection. */
+export type Correction =
+  | { type: 'file'; fingerprint: string; data: FileCorrection | null }
+  | { type: 'show'; showKey: string; data: ShowCorrection | null }
+  | { type: 'prefer'; fingerprint: string; preferred: boolean }
+
+export interface FileCorrection {
+  kind?: 'episode' | 'movie'
+  showTitle?: string
+  season?: number
+  episode?: number
+  movieTitle?: string
+  year?: number
+  /** the user checked this file: hide it from "À vérifier" */
+  reviewed?: boolean
+}
+
+export interface ShowCorrection {
+  /** display title chosen by the user */
+  title?: string
+  /** all files of this show belong to another show */
+  mergeInto?: string
+  /** all files of this show are actually movies */
+  asMovies?: boolean
+}

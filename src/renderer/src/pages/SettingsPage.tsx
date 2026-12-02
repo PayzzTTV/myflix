@@ -1,0 +1,157 @@
+import type { LibrarySnapshot } from '@shared/types'
+import { useApp } from '../lib/app'
+import { useMpvStatus, useSettings } from '../lib/data'
+import { errorMessage } from '../lib/format'
+
+export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
+  const { toast, showMpvSetup } = useApp()
+  const [settings, update] = useSettings()
+  const mpv = useMpvStatus()
+  const add = (): void => void window.myflix.addFolder().catch((e: unknown) => toast(errorMessage(e)))
+
+  return (
+    <div className="page settings">
+      <h1 className="page-title">Réglages</h1>
+
+      <section className="set-section">
+        <h2>Dossiers de la bibliothèque</h2>
+        <p className="dim">Myflix lit ces dossiers et surveille les nouveaux téléchargements. Il ne renomme, ne déplace et ne modifie jamais tes fichiers.</p>
+        <ul className="folder-list">
+          {lib.folders.map((f) => (
+            <li key={f.id}>
+              <div>
+                <strong>{f.name}</strong>
+                <span className="path">{f.path}</span>
+              </div>
+              {!f.online && <span className="tag tag-off">Disque non connecté</span>}
+              <span className="dim">
+                {f.fileCount} vidéo{f.fileCount > 1 ? 's' : ''}
+              </span>
+              <button className="btn btn-quiet" onClick={() => void window.myflix.removeFolder(f.id)}>
+                Retirer
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="actions">
+          <button className="btn btn-primary" onClick={add}>
+            Ajouter un dossier
+          </button>
+          <button className="btn" onClick={() => void window.myflix.rescan()}>
+            Analyser à nouveau
+          </button>
+        </div>
+      </section>
+
+      <section className="set-section">
+        <h2>Lecteur vidéo</h2>
+        {mpv?.found ? (
+          <p>
+            mpv est installé <span className="path">{mpv.path}</span>
+          </p>
+        ) : (
+          <div className="actions">
+            <p>mpv n’est pas installé : il faut l’installer pour lire tes vidéos.</p>
+            <button className="btn btn-primary" onClick={showMpvSetup}>
+              Installer mpv
+            </button>
+          </div>
+        )}
+      </section>
+
+      {settings && (
+        <>
+          <section className="set-section">
+            <h2>Lecture</h2>
+            <label className="set-row">
+              <span>Compte à rebours avant l’épisode suivant</span>
+              <select value={settings.countdownSeconds} onChange={(e) => update({ countdownSeconds: Number(e.target.value) })}>
+                {[0, 3, 5, 10, 15, 20].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? 'Aucun' : `${n} secondes`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="set-row">
+              <span>Demander « Tu es toujours là ? »</span>
+              <select value={settings.stillWatchingAfter} onChange={(e) => update({ stillWatchingAfter: Number(e.target.value) })}>
+                <option value={0}>Jamais</option>
+                {[2, 3, 4, 5, 6, 8, 10].map((n) => (
+                  <option key={n} value={n}>
+                    Après {n} épisodes d’affilée
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="set-row">
+              <span>Après un épisode (par défaut)</span>
+              <select value={settings.endActionDefault === 'trash' ? 'mark' : settings.endActionDefault} onChange={(e) => update({ endActionDefault: e.target.value as 'keep' | 'mark' })}>
+                <option value="keep">Garder le fichier</option>
+                <option value="mark">Marquer comme vu</option>
+              </select>
+            </label>
+          </section>
+
+          <section className="set-section">
+            <h2>Audio et sous-titres</h2>
+            <label className="set-row">
+              <span>Langue audio préférée</span>
+              <select value={settings.audioPref} onChange={(e) => update({ audioPref: e.target.value as 'vf' | 'vo' })} disabled={settings.alwaysVOWithFrSubs}>
+                <option value="vf">Version française (VF)</option>
+                <option value="vo">Version originale (VO)</option>
+              </select>
+            </label>
+            <label className="set-row">
+              <span>Sous-titres en VO</span>
+              <select value={settings.subtitlePref} onChange={(e) => update({ subtitlePref: e.target.value as 'fr' | 'en' | 'none' })} disabled={settings.alwaysVOWithFrSubs}>
+                <option value="fr">Français</option>
+                <option value="en">Anglais</option>
+                <option value="none">Aucun</option>
+              </select>
+            </label>
+            <label className="set-row switch">
+              <input type="checkbox" checked={settings.forcedSubsOnlyWithVF} onChange={(e) => update({ forcedSubsOnlyWithVF: e.target.checked })} />
+              <span>En VF, afficher seulement les sous-titres forcés (panneaux, dialogues étrangers)</span>
+            </label>
+            <label className="set-row switch">
+              <input type="checkbox" checked={settings.alwaysVOWithFrSubs} onChange={(e) => update({ alwaysVOWithFrSubs: e.target.checked })} />
+              <span>Toujours en VO avec sous-titres français</span>
+            </label>
+            <p className="dim">Si tu changes de piste pendant la lecture (touches j et v), ton choix est retenu pour toute la série.</p>
+          </section>
+
+          <section className="set-section">
+            <h2>Analyse des dossiers</h2>
+            <label className="set-row">
+              <span>Ignorer les vidéos de moins de</span>
+              <select value={settings.minFileSizeMB} onChange={(e) => update({ minFileSizeMB: Number(e.target.value) })}>
+                {[0, 20, 50, 100, 200].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? 'Ne rien ignorer' : `${n} Mo`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="dim">Une vidéo seule dans son dossier est toujours gardée, même petite.</p>
+          </section>
+
+          <section className="set-section">
+            <h2>Raccourcis pendant la lecture</h2>
+            <dl className="keys">
+              <dt>Espace</dt><dd>Pause</dd>
+              <dt>← →</dt><dd>Reculer ou avancer de 10 s</dd>
+              <dt>↑ ↓</dt><dd>Volume</dd>
+              <dt>f</dt><dd>Plein écran</dd>
+              <dt>n / p</dt><dd>Épisode suivant ou précédent</dd>
+              <dt>m</dt><dd>Couper le son</dd>
+              <dt>j / v</dt><dd>Changer les sous-titres ou l’audio</dd>
+              <dt>Échap</dt><dd>Annuler l’épisode suivant</dd>
+              <dt>q</dt><dd>Quitter la lecture</dd>
+            </dl>
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
