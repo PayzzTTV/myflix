@@ -1,0 +1,49 @@
+# Packaging macOS : Myflix.app + .dmg, une version Apple Silicon (arm64) et une Intel (x64).
+# Pas de mise à jour automatique, pas de publication : rien ne part sur le réseau.
+appId: local.myflix.app
+productName: Myflix
+copyright: Myflix — usage personnel
+directories:
+  buildResources: build
+  output: release/${version}
+files:
+  - out/**/*
+  - package.json
+  - '!**/node_modules/better-sqlite3/{deps,src,docs,benchmark}/**'
+  - '!**/node_modules/**/*.{md,map,ts,c,cc,h,gyp,gypi,mk}'
+  - '!**/node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*.node'
+asarUnpack:
+  - '**/*.node'
+extraResources:
+  - from: resources/mpv
+    to: mpv
+electronLanguages: [fr, en]
+publish: null
+mac:
+  # Architecture choisie en ligne de commande : npm run dist (les deux), dist:arm64 ou dist:x64.
+  target: dmg
+  icon: build/icon.icns
+  category: public.app-category.entertainment
+  # Signature « ad hoc » : pas de compte développeur Apple, mais l'app tourne sur Apple Silicon.
+  # Premier lancement : clic droit → Ouvrir (voir README).
+  identity: '-'
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  artifactName: Myflix-${version}-${arch}.${ext}
+  extendInfo:
+    NSDesktopFolderUsageDescription: Myflix lit les vidéos des dossiers que tu ajoutes à ta bibliothèque.
+    NSDocumentsFolderUsageDescription: Myflix lit les vidéos des dossiers que tu ajoutes à ta bibliothèque.
+    NSDownloadsFolderUsageDescription: Myflix lit les vidéos des dossiers que tu ajoutes à ta bibliothèque.
+    NSRemovableVolumesUsageDescription: Myflix lit les vidéos rangées sur tes disques externes.
+    NSNetworkVolumesUsageDescription: Myflix lit les vidéos rangées sur tes disques réseau.
+dmg:
+  title: Myflix ${version}
+  artifactName: Myflix-${version}-${arch}.${ext}
+  writeUpdateInfo: false
+  contents:
+    - x: 150
+      y: 190
+    - x: 390
+      y: 190
+      type: link
+      path: /Applications

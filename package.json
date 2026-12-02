@@ -14,7 +14,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "postinstall": "electron-builder install-app-deps",
-    "fixtures": "node scripts/make-fixtures.mts"
+    "fixtures": "node scripts/make-fixtures.mts",
+    "make-icon": "sh scripts/make-icon.sh",
+    "dist": "npm run typecheck && npm test && electron-vite build && electron-builder --mac --arm64 --x64",
+    "dist:arm64": "electron-vite build && electron-builder --mac --arm64",
+    "dist:x64": "electron-vite build && electron-builder --mac --x64"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.31",

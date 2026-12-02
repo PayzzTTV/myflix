@@ -1,0 +1,233 @@
+# Myflix
+
+Myflix est un « Netflix » local pour les séries et les films rangés sur ton Mac. Il range tes fichiers par série, saison et épisode, retient où tu t'es arrêté et lance la lecture dans [mpv](https://mpv.io).
+
+- **Tout reste sur ton Mac.** Il n'y a ni serveur, ni port réseau, ni compte, ni statistiques d'usage. La seule connexion possible est vers TMDB, pour les affiches et les résumés, et seulement si tu y mets une clé.
+- **Tes fichiers ne bougent pas.** Myflix ne renomme, ne déplace et ne modifie jamais tes vidéos. La seule exception est l'option « mettre à la corbeille » des épisodes terminés : tu l'actives toi-même, et elle peut être annulée.
+- **Usage personnel.** Myflix sert à regarder tes propres médias, stockés légalement sur ton Mac.
+
+---
+
+## 1. Installer
+
+### Choisir le bon fichier
+
+Il y a deux fichiers `.dmg` : prends celui qui correspond à ton Mac.
+
+| Ton Mac | Fichier |
+| --- | --- |
+| Puce Apple (M1, M2, M3, M4…) | `Myflix-x.y.z-arm64.dmg` |
+| Processeur Intel | `Myflix-x.y.z-x64.dmg` |
+
+Pour savoir lequel tu as : menu  → **À propos de ce Mac**, puis regarde la ligne **Puce** ou **Processeur**.
+
+### Copier l'app
+
+1. Double-clique sur le `.dmg`.
+2. Glisse **Myflix** sur le dossier **Applications**.
+3. Éjecte le disque « Myflix » dans le Finder.
+
+### Installer mpv (le lecteur vidéo)
+
+Myflix utilise mpv pour lire les vidéos, et mpv s'installe avec [Homebrew](https://brew.sh).
+
+1. Ouvre le **Terminal** (Applications → Utilitaires).
+2. Si Homebrew n'est pas encore installé, colle la commande donnée sur [brew.sh](https://brew.sh) et suis les instructions.
+3. Installe mpv :
+
+```bash
+brew install mpv
+```
+
+Si tu lances Myflix sans mpv, l'app te le signale et te propose de lancer l'installation dans le Terminal.
+
+---
+
+## 2. Premier lancement
+
+Myflix n'est pas signé avec un compte développeur Apple, donc macOS bloque le premier lancement.
+
+1. Dans **Applications**, fais un **clic droit** (ou ctrl-clic) sur **Myflix**, puis choisis **Ouvrir**.
+2. Dans la fenêtre d'avertissement, clique encore sur **Ouvrir**.
+
+Ensuite, Myflix s'ouvre normalement, par un double-clic.
+
+**Sur les macOS récents (Sequoia et suivants)**, le clic droit ne suffit parfois plus. Dans ce cas :
+
+1. Essaie d'ouvrir Myflix une fois et ferme l'avertissement.
+2. Va dans **Réglages Système → Confidentialité et sécurité**.
+3. Tout en bas, en face de « Myflix a été bloqué », clique sur **Ouvrir quand même** et confirme.
+
+### Ajouter tes dossiers
+
+1. Ouvre **Réglages** (la roue dentée en haut à droite), section **Dossiers de la bibliothèque**.
+2. Ajoute le ou les dossiers où sont rangées tes séries et tes films. Les disques externes sont acceptés.
+3. Myflix analyse les dossiers et remplit l'accueil. Les fichiers qu'il n'arrive pas à classer apparaissent dans **À vérifier**.
+
+macOS peut te demander l'autorisation d'accéder au dossier Téléchargements, à Documents ou à un disque externe : accepte, sinon Myflix ne voit pas les vidéos.
+
+Les noms que Myflix reconnaît le mieux :
+
+```
+Séries/Nom De La Série/Saison 1/Nom.De.La.Serie.S01E02.mkv
+Films/Nom Du Film (2019).mp4
+```
+
+Formats lus : mkv, mp4, m4v, mov, avi, webm, ts, m2ts, wmv et flv.
+
+---
+
+## 3. Affiches et résumés (clé TMDB, facultatif)
+
+Sans clé, Myflix fonctionne avec des affiches générées. Avec une clé gratuite de [TMDB](https://www.themoviedb.org), il ajoute les vraies affiches, les résumés en français, les genres, les notes, les titres des épisodes et leurs vignettes.
+
+### Obtenir la clé
+
+1. Crée un compte gratuit sur [themoviedb.org](https://www.themoviedb.org/signup) et confirme ton adresse e-mail.
+2. Dans ton compte, ouvre **Paramètres → API** ([lien direct](https://www.themoviedb.org/settings/api)).
+3. Demande une clé pour un **usage personnel** et remplis le court formulaire.
+4. Copie la **clé d'API** (32 caractères) ou le **jeton d'accès en lecture** (une longue chaîne qui commence par `eyJ`). Les deux fonctionnent.
+
+### La coller dans Myflix
+
+1. Ouvre **Réglages → Affiches et résumés**.
+2. Colle la clé, puis clique sur **Enregistrer**.
+
+Myflix vérifie la clé auprès de TMDB, puis la range chiffrée dans le **Trousseau** de macOS. Elle n'est jamais écrite en clair sur le disque.
+
+Les affiches et les réponses de TMDB sont gardées en cache sur ton Mac. Une fois chargées, elles restent disponibles même sans Internet.
+
+Si Myflix s'est trompé de série ou de film, ouvre sa fiche, puis **Plus… → « Ce n'est pas la bonne série ? »** pour choisir la bonne, ou garder l'affiche générée.
+
+> Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.
+> L'attribution complète se trouve dans **Myflix → À propos de Myflix**.
+
+---
+
+## 4. Au quotidien
+
+### Raccourcis dans Myflix
+
+| Touche | Action |
+| --- | --- |
+| `/` | Rechercher |
+| Flèches | Se déplacer entre les affiches |
+| `Entrée` | Ouvrir ou lancer |
+| `Échap` | Revenir en arrière |
+
+### Raccourcis pendant la lecture (fenêtre mpv)
+
+| Touche | Action |
+| --- | --- |
+| `Espace` | Pause / lecture |
+| `←` `→` | Reculer / avancer de 10 s |
+| `↑` `↓` | Volume |
+| `f` | Plein écran |
+| `m` | Couper le son |
+| `j` / `v` | Changer de sous-titres / de piste audio |
+| `n` / `p` | Épisode suivant / précédent |
+| `i` | Passer le générique (ou marquer son début) |
+| `Maj` + `i` | Marquer la fin du générique |
+| `q` | Fermer le lecteur |
+
+Ces raccourcis ne concernent que les fenêtres mpv ouvertes par Myflix. Ta configuration mpv personnelle n'est pas modifiée.
+
+### Épisodes terminés
+
+Dans **Réglages → Épisodes terminés**, ou sur la fiche d'une série, tu choisis ce qui se passe quand un épisode est fini :
+
+- **le garder** ;
+- **le marquer comme vu** ;
+- **le mettre à la corbeille**.
+
+L'option corbeille déplace le fichier dans la **Corbeille de macOS**, jamais ailleurs, et seulement quand tu es passé à l'épisode suivant. Tu peux l'annuler avec **Édition → Remettre le dernier fichier mis à la corbeille**, ou depuis le Finder avec **Remettre en place**.
+
+### Où sont mes données ?
+
+La bibliothèque (progression, réglages, cache des affiches) est rangée ici :
+
+```
+~/Library/Application Support/Myflix/
+```
+
+Supprimer ce dossier remet Myflix à zéro, sans toucher à tes vidéos. La clé TMDB, elle, est dans le Trousseau, sous le nom « Myflix Safe Storage ».
+
+---
+
+## 5. En cas de problème
+
+**« Myflix est endommagé et ne peut pas être ouvert »**
+macOS a mis l'app en quarantaine. Dans le Terminal :
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Myflix.app
+```
+
+Relance ensuite l'app avec un clic droit → **Ouvrir**.
+
+**« mpv est introuvable » alors que je l'ai installé**
+Myflix cherche mpv dans `/opt/homebrew/bin` (puce Apple) et dans `/usr/local/bin` (Intel). Vérifie l'installation :
+
+```bash
+brew list mpv
+```
+
+Si mpv n'est pas listé, réinstalle-le :
+
+```bash
+brew reinstall mpv
+```
+
+**Une vidéo ne se lance pas ou s'arrête aussitôt**
+Essaie de l'ouvrir directement avec mpv pour voir le message d'erreur :
+
+```bash
+mpv "/chemin/vers/la/video.mkv"
+```
+
+Un fichier encore en cours de téléchargement (modifié il y a moins d'une minute) est ignoré jusqu'à ce qu'il soit complet.
+
+**Mes vidéos n'apparaissent pas**
+
+- Vérifie que le dossier est bien listé dans **Réglages → Dossiers de la bibliothèque**.
+- Vérifie que Myflix a l'autorisation d'y accéder : **Réglages Système → Confidentialité et sécurité → Fichiers et dossiers** (ou **Accès complet au disque** pour un disque externe).
+- Regarde l'écran **À vérifier** : les fichiers mal nommés s'y trouvent.
+
+**Pas d'affiches alors que j'ai mis une clé TMDB**
+
+- Vérifie que le Mac est connecté à Internet.
+- Ouvre **Réglages → Affiches et résumés** : l'état et l'éventuelle erreur (clé refusée, hors ligne…) y sont affichés.
+- Le bouton **Mettre à jour les informations** de cette section relance la recherche.
+
+**Le disque externe est débranché**
+Les séries et films de ce disque restent dans la bibliothèque, marqués « Disque non connecté ». Ils se relancent dès que le disque est rebranché, et ta progression n'est pas perdue.
+
+---
+
+## Pour les développeurs
+
+Il faut Node 22 ou plus récent, et mpv installé avec Homebrew.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+```bash
+npm test
+```
+
+Pour construire les `.dmg` (arm64 et x64) dans `release/<version>/` :
+
+```bash
+npm run dist
+```
+
+L'icône se régénère depuis `build/icon.svg` :
+
+```bash
+npm run make-icon
+```
