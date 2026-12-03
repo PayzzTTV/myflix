@@ -11,6 +11,7 @@ import { mpvIpcPath } from '../platform/mpvLocate'
 import { chooseTracks, trackLang, type Track } from './tracks'
 import type { IntroFinder } from '../intro/detector'
 import { mpvWindowArgs, type WindowFrame } from './windowPlace'
+import { MpvWindowTracker, restorePlan, watchMpvWindow, type Rect, type WindowRestore } from './windowWatch'
 
 /** Played share of a file after which it counts as watched. */
 export const WATCHED_RATIO = 0.92
@@ -138,6 +139,11 @@ export class PlayerController extends EventEmitter {
   private thumbDir: string | null = null
   /** Myflix window, where the mpv window opens (set by index.ts) */
   private windowFrame: () => WindowFrame | null = () => null
+  /** where the mpv window is (macOS), so that Myflix comes back there (see windowWatch.ts) */
+  private watchWindow: ((pid: number, onFrame: (f: Rect | null) => void) => () => void) | null =
+    process.platform === 'darwin' ? watchMpvWindow : null
+  private stopWatch: (() => void) | null = null
+  private mpvWindow = new MpvWindowTracker()
   private cur: Current | null = null
   private tracks: Track[] = []
   private tracksAppliedAt = 0
@@ -251,6 +257,16 @@ export class PlayerController extends EventEmitter {
     this.windowFrame = fn
   }
 
+  /** Tests: replaces the reading of the mpv window place (null: none). */
+  setWindowWatch(fn: ((pid: number, onFrame: (f: Rect | null) => void) => () => void) | null): void {
+    this.watchWindow = fn
+  }
+
+  /** How Myflix should come back after the video, from where the mpv window last was. */
+  windowRestore(myflixFullscreen: boolean): WindowRestore | null {
+    return restorePlan(this.mpvWindow, myflixFullscreen)
+  }
+
   /**
    * Myflix quits (its database is about to close): stop listening to mpv, whose
    * exit may only arrive afterwards, and never write again. The position was
@@ -262,6 +278,12 @@ export class PlayerController extends EventEmitter {
     this.mpv?.removeAllListeners('exit')
     this.mpv?.removeAllListeners('event')
     this.removeThumbs()
+    this.stopWatching()
+  }
+
+  private stopWatching(): void {
+    this.stopWatch?.()
+    this.stopWatch = null
   }
 
   /** Dev/test helper: raw access to the running mpv. */
@@ -369,7 +391,13 @@ export class PlayerController extends EventEmitter {
       this.mpv = mpv
       mpv.on('event', (e: MpvEvent) => this.onEvent(e))
       mpv.on('exit', () => this.onExit())
-      for (const p of ['time-pos', 'duration', 'pause', 'eof-reached', 'aid', 'sid']) mpv.observe(p)
+      for (const p of ['time-pos', 'duration', 'pause', 'eof-reached', 'aid', 'sid', 'fullscreen']) mpv.observe(p)
+      this.mpvWindow = new MpvWindowTracker()
+      this.stopWatching()
+      if (this.watchWindow && mpv.pid) {
+        const tracker = this.mpvWindow
+        this.stopWatch = this.watchWindow(mpv.pid, (f) => tracker.frame(f))
+      }
       return mpv
     } finally {
       this.starting = null
@@ -430,6 +458,10 @@ export class PlayerController extends EventEmitter {
     }
     if (e.event === 'client-message' && Array.isArray(e.args) && e.args[0] === 'myflix') {
       this.onKey(String(e.args[1]))
+      return
+    }
+    if (e.event === 'property-change' && e.name === 'fullscreen' && typeof e.data === 'boolean') {
+      this.mpvWindow.setFullscreen(e.data)
       return
     }
     if (e.event !== 'property-change' || !c) return
@@ -871,6 +903,7 @@ export class PlayerController extends EventEmitter {
   private onExit(): void {
     this.cancelCountdown()
     this.removeThumbs()
+    this.stopWatching()
     const c = this.cur
     if (c && !c.finished) this.saveNow()
     this.mpv = null

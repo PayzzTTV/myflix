@@ -16,6 +16,7 @@ import type { TrashState } from '@shared/types'
  *  MYFLIX_SMOKE_PLAY=1     headless playback scenario (use with MYFLIX_MPV_EXTRA_ARGS="--vo=null --ao=null --force-window=no")
  *  MYFLIX_SMOKE_END=1      intro markers + finished episode to the Trash + undo, on a throwaway test library
  *  MYFLIX_SMOKE_QUIT=1     plays an episode, then asks Myflix to quit (SIGTERM, like npm run install-app)
+ *  MYFLIX_SMOKE_WINDOW=1   real mpv window: moved, then fullscreen and back; Myflix must come back at its place (macOS)
  */
 export function applyDevUserData(): void {
   if (!app.isPackaged && process.env.MYFLIX_USER_DATA) app.setPath('userData', process.env.MYFLIX_USER_DATA)
@@ -71,6 +72,11 @@ export async function runDevHooks(win: BrowserWindow, library: LibraryService, p
     }
     console.log('[smoke] playing, now SIGTERM')
     process.kill(process.pid, 'SIGTERM')
+    return
+  }
+  if (process.env.MYFLIX_SMOKE_WINDOW) {
+    await smokeWindow(library, player, win).catch((e: unknown) => console.error('[smoke] failed', e))
+    app.quit()
     return
   }
   if (process.env.MYFLIX_SMOKE_PLAY) {
@@ -244,4 +250,54 @@ export function fakeTmdb(dir: string): {
       }
     }
   }
+}
+
+/** The video window moved or put fullscreen: Myflix comes back at that place. Needs a visible mpv. */
+async function smokeWindow(library: LibraryService, player: PlayerController, win: BrowserWindow): Promise<void> {
+  await library.rescan()
+  for (let i = 0; i < 40 && !library.getSnapshot().shows.length; i++) await wait(250)
+  const show = library.getSnapshot().shows[0]
+  const ep = show && library.getShow(show.key)!.episodes.find((e) => e.available)
+  if (!ep) throw new Error('no episode')
+  const log = (what: string): void =>
+    console.log(`[smoke] ${what}: myflix ${JSON.stringify(win.getBounds())} fullscreen=${win.isFullScreen()}`)
+  const closed = (): Promise<void> => {
+    console.log(`[smoke]   video window: ${JSON.stringify(player.windowRestore(win.isFullScreen()))}`)
+    return new Promise((r) => player.once('closed', () => setTimeout(r, 1500)))
+  }
+  const play = async (): Promise<void> => {
+    await player.play({ kind: 'episode', episodeId: ep.id }, { fromStart: true })
+    await wait(2500)
+  }
+  win.setBounds({ x: 200, y: 120, width: 1000, height: 640 })
+  await wait(500)
+  log('start')
+  // 1. moved and resized (mpv counts in pixels: Retina, 2 per point)
+  await play()
+  await player.debugMpv!.set('geometry', '2400x1500+80+200')
+  await wait(2000)
+  let done = closed()
+  player.stop()
+  await done
+  log('1 after moved video (expect the video window, 1200x750)')
+  // 2. fullscreen in the video
+  await play()
+  await player.debugMpv!.set('fullscreen', true)
+  await wait(3000)
+  done = closed()
+  player.stop()
+  await done
+  await wait(1000)
+  log('2 after fullscreen video (expect fullscreen=true)')
+  // 3. starts fullscreen, back to a window, moved
+  await play()
+  await player.debugMpv!.set('fullscreen', false)
+  await wait(3000)
+  await player.debugMpv!.set('geometry', '2200x1400+300+300')
+  await wait(2000)
+  done = closed()
+  player.stop()
+  await done
+  await wait(1000)
+  log('3 after window again (expect fullscreen=false, the video window, 1100x700)')
 }

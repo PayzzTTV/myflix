@@ -227,8 +227,17 @@ if (!app.requestSingleInstanceLock()) {
       if (mainWindow) {
         if (process.platform === 'darwin') app.show()
         if (mainWindow.isMinimized()) mainWindow.restore()
+        // where the video window was (moved, resized, fullscreen or not): Myflix comes back there
+        const w = mainWindow
+        const place = pl.windowRestore(w.isFullScreen())
+        if (place?.bounds && !w.isFullScreen()) w.setBounds(place.bounds)
         mainWindow.show()
         app.focus({ steal: true })
+        // fullscreen only works on a visible window
+        if (place && place.fullscreen !== w.isFullScreen()) {
+          if (place.bounds && !place.fullscreen) w.once('leave-full-screen', () => !w.isDestroyed() && w.setBounds(place.bounds!))
+          w.setFullScreen(place.fullscreen)
+        }
       }
     })
     // TMDB: the key lives in the Keychain (safeStorage), read on demand.

@@ -158,6 +158,10 @@ export class MpvProcess extends EventEmitter {
     return !this.exited
   }
 
+  get pid(): number | undefined {
+    return this.proc.pid
+  }
+
   command(...args: unknown[]): Promise<unknown> {
     if (this.exited || !this.socket) return Promise.reject(new Error('mpv n’est pas lancé'))
     const id = this.nextId++
