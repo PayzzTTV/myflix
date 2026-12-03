@@ -146,7 +146,21 @@ Si Myflix s'est trompé de série ou de film, ouvre sa fiche, puis **Plus… →
 | `Maj` + `i` | Marquer la fin du générique |
 | `q` | Fermer le lecteur |
 
+Bouge la souris pour afficher les commandes ; elles disparaissent après quelques secondes de lecture :
+
+- en haut : **✕** pour revenir à Myflix, le volume, le plein écran ;
+- en bas : le titre, la barre de progression (clique ou fais glisser pour te déplacer), reculer et avancer de 10 s, pause, **Épisode suivant**, et la bulle pour choisir la piste **audio** et les **sous-titres**.
+
+Un clic sur la vidéo met en pause, un double-clic passe en plein écran, la molette règle le volume.
+
 Des boutons apparaissent aussi sur la vidéo : **Passer le générique** pendant le générique d'une série, et **Épisode suivant** dans les dernières secondes d'un épisode puis à la fin, avec un compte à rebours. Tu peux cliquer dessus ou utiliser les touches.
+
+**Passer le générique** apparaît tout seul :
+
+1. quand le fichier a un chapitre de générique (« Opening », « Intro », « Générique », « OP »…), ce qui est courant dans les MKV ;
+2. sinon, en comparant le son de l'épisode avec celui de l'épisode d'avant et d'après : le passage qu'ils ont en commun au début est le générique. L'analyse se fait en arrière-plan quand tu lances un épisode. Elle écoute ses 10 premières minutes en quelques secondes, et le résultat est retenu. Il faut au moins deux épisodes de la série sur ton Mac.
+
+Si rien n'est trouvé, marque le générique une fois par série : `i` quand il commence, `Maj` + `i` quand il se termine. Le bouton apparaît ensuite sur les épisodes de la série où le générique n'a pas été trouvé automatiquement.
 
 Ces raccourcis et ces boutons ne concernent que les fenêtres mpv ouvertes par Myflix. Ta configuration mpv personnelle n'est pas modifiée.
 

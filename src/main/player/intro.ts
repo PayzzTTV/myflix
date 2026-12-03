@@ -44,3 +44,48 @@ export function formatClock(sec: number): string {
   const s = String(t % 60).padStart(2, '0')
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
 }
+
+/** A chapter of the file, as mpv's `chapter-list` gives it. */
+export interface Chapter {
+  title?: string
+  time: number
+}
+
+/** Chapter names of an opening ("Opening", "Intro", "Générique", "OP"…), accents and case ignored. */
+const INTRO_NAME = /\b(opening|intro|introduction|generique|op|title sequence|theme song|ouverture)\b/
+/** …but not an ending or a preview ("Générique de fin", "Ending", "ED", "Preview"…). */
+const NOT_INTRO_NAME = /\b(ending|end|outro|fin|ed|preview|apercu|next|recap|resume|bande annonce)\b/
+/** An opening starts in the first part of the file. */
+const INTRO_LATEST_START = 0.4
+
+function plain(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[_.\-:]+/g, ' ')
+}
+
+/**
+ * Intro window read from the file's chapters (many MKV have an "Opening" chapter):
+ * from the start of that chapter to the start of the next one. null: no such chapter.
+ */
+export function introFromChapters(chapters: Chapter[] | null | undefined, duration: number | null): { start: number; end: number } | null {
+  if (!Array.isArray(chapters)) return null
+  const list = chapters
+    .filter((c) => c && typeof c.time === 'number' && Number.isFinite(c.time))
+    .slice()
+    .sort((a, b) => a.time - b.time)
+  for (let i = 0; i < list.length; i++) {
+    const name = plain(list[i].title ?? '')
+    if (!INTRO_NAME.test(name) || NOT_INTRO_NAME.test(name)) continue
+    const start = Math.max(0, list[i].time)
+    const end = list[i + 1]?.time ?? null
+    if (end === null) continue // last chapter: its end is not known
+    if (duration && start > duration * INTRO_LATEST_START) continue
+    const len = end - start
+    if (len < MIN_INTRO_SECONDS || len > MAX_INTRO_SECONDS) continue
+    return { start, end: duration ? Math.min(end, Math.max(0, duration - 1)) : end }
+  }
+  return null
+}

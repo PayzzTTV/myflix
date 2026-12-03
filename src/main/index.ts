@@ -8,6 +8,8 @@ import { LibraryService } from './library/service'
 import { PlayerController } from './player/player'
 import { loadSettings, saveSettings } from './settings'
 import { loadMpvPath } from './player/mpvChoice'
+import { findMpv } from './player/mpv'
+import { IntroDetector } from './intro/detector'
 import { EndActions } from './library/endActions'
 import { annexOnlyContent, leftoverFolder } from './library/cleanup'
 import { moveToTrash, restoreFromTrash, revealInTrash } from './platform/trash'
@@ -167,7 +169,8 @@ if (!app.requestSingleInstanceLock()) {
     library.on('changed', () => broadcast(EVENTS.libraryChanged))
     library.on('status', (s) => broadcast(EVENTS.scanStatus, s))
     const lib = library
-    player = new PlayerController(lib, () => loadSettings(database), resourcePath('mpv', 'input.conf'), () => loadMpvPath(database))
+    const introFinder = new IntroDetector(database, () => findMpv(loadMpvPath(database)))
+    player = new PlayerController(lib, () => loadSettings(database), resourcePath('mpv', 'input.conf'), () => loadMpvPath(database), introFinder)
     player.on('state', (st) => broadcast(EVENTS.playerState, st))
     const pl = player
     endActions = new EndActions({

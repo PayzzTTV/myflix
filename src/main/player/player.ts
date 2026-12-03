@@ -2,12 +2,13 @@ import { EventEmitter } from 'node:events'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { AppSettings, EpisodeItem, IntroMarkers, PlayerClosed, PlayerState, PlayTarget, ShowPrefs } from '@shared/types'
-import { formatClock, introWindow, isInIntro } from './intro'
+import { formatClock, introFromChapters, introWindow, isInIntro, type Chapter } from './intro'
 import type { LibraryService } from '../library/service'
 import { RESUME_MIN_SECONDS } from '../library/progress'
 import { findMpv, MpvProcess, type MpvEvent } from './mpv'
 import { mpvIpcPath } from '../platform/mpvLocate'
 import { chooseTracks, trackLang, type Track } from './tracks'
+import type { IntroFinder } from '../intro/detector'
 
 /** Played share of a file after which it counts as watched. */
 export const WATCHED_RATIO = 0.92
@@ -45,6 +46,12 @@ interface Current extends Playable {
   nearEnd: boolean
   /** next episode, looked up once when nearing the end (null: none) */
   upNext?: EpisodeItem | null
+  /** a next episode exists (the player shows "Épisode suivant") */
+  hasNext: boolean
+  /** intro found in the file's chapters ("Opening", "Générique"…): wins over the show's markers */
+  chapterIntro: { start: number; end: number } | null
+  /** intro found by comparing the sound with neighbouring episodes */
+  audioIntro: { start: number; end: number } | null
 }
 
 /** What the on-video buttons (resources/mpv/myflix_ui.lua) show. */
@@ -94,32 +101,8 @@ export function uiStateFor(i: UiInput | null): UiState {
 /** The "Épisode suivant" button appears this long before the end of an episode. */
 const NEAR_END_SECONDS = 40
 
-/** mpv's built-in controls, in Myflix colours (only for the windows Myflix opens). */
-function oscOptions(): string {
-  const o: Record<string, string> = {
-    layout: 'bottombar',
-    seekbarstyle: 'bar',
-    seekrangestyle: 'inverted',
-    hidetimeout: '1200',
-    fadeduration: '180',
-    deadzonesize: '0.6',
-    boxalpha: '60',
-    title: '${media-title}',
-    chapter_fmt: 'Chapitre : %s',
-    background_color: '#14110F',
-    timecode_color: '#F0A93B',
-    time_pos_color: '#F0A93B',
-    title_color: '#F2ECE3',
-    buttons_color: '#F2ECE3',
-    small_buttonsL_color: '#F2ECE3',
-    small_buttonsR_color: '#F2ECE3',
-    top_buttons_color: '#F2ECE3',
-    held_element_color: '#F0A93B'
-  }
-  return Object.entries(o)
-    .map(([k, v]) => `osc-${k}=${v}`)
-    .join(',')
-}
+/** System font of the player controls (".SF NS" is the macOS system font, San Francisco). */
+const UI_FONT = process.platform === 'win32' ? 'Segoe UI' : '.SF NS'
 
 /** A file mpv no longer has open (replaced by another one, or mpv closed). */
 export interface ReleasedFile {
@@ -164,7 +147,8 @@ export class PlayerController extends EventEmitter {
     private readonly library: LibraryService,
     private readonly getSettings: () => AppSettings,
     private readonly inputConfPath: string,
-    private readonly chosenMpv: () => string | null = () => null
+    private readonly chosenMpv: () => string | null = () => null,
+    private readonly introFinder: IntroFinder | null = null
   ) {
     super()
   }
@@ -182,7 +166,7 @@ export class PlayerController extends EventEmitter {
       paused: c?.paused ?? false,
       countdown: this.countdown,
       intro: {
-        marked: !!this.introMarkers(),
+        marked: !!c?.chapterIntro || !!c?.audioIntro || !!this.introMarkers(),
         marking: this.introMarkStart !== null,
         canSkip: this.introCanSkip
       }
@@ -212,8 +196,10 @@ export class PlayerController extends EventEmitter {
     const mpv = this.mpv
     if (!mpv?.alive) return
     const c = this.cur
-    const json = JSON.stringify(
-      uiStateFor(
+    const info = c && { title: c.title, subtitle: c.subtitle, kind: c.showKey ? 'episode' : 'movie', hasNext: c.hasNext }
+    const json = JSON.stringify({
+      info,
+      ...uiStateFor(
         c && {
           finished: c.finished,
           nearEnd: c.nearEnd,
@@ -225,7 +211,7 @@ export class PlayerController extends EventEmitter {
           introCanSkip: this.introCanSkip
         }
       )
-    )
+    })
     if (json === this.uiSent) return
     this.uiSent = json
     mpv.command('script-message-to', 'myflix_ui', 'state', json).catch(() => undefined)
@@ -318,16 +304,18 @@ export class PlayerController extends EventEmitter {
       '--ytdl=no',
       `--input-conf=${this.inputConfPath}`,
       `--script=${join(dirname(this.inputConfPath), 'myflix_ui.lua')}`,
-      `--script-opts=${oscOptions()},myflix_ui-font=${process.platform === 'win32' ? 'Segoe UI' : 'Avenir Next'}`,
-      `--osd-font=${process.platform === 'win32' ? 'Segoe UI' : 'Avenir Next'}`,
-      '--osd-color=#F2ECE3',
-      '--osd-border-color=#C0000000',
-      '--osd-border-size=2',
-      '--osd-bar-align-y=0.85',
+      // Myflix draws its own controls (myflix_ui.lua) instead of mpv's
+      '--osc=no',
+      '--osd-bar=no',
+      `--script-opts=myflix_ui-font=${UI_FONT}`,
+      `--osd-font=${UI_FONT}`,
+      '--osd-color=#FFFFFF',
+      '--osd-border-color=#B0000000',
+      '--osd-border-size=1.5',
+      '--osd-font-size=34',
       '--title=${media-title} — Myflix',
       '--sub-auto=fuzzy',
       '--sub-file-paths=Subs:subs:Sous-titres:sous-titres:Subtitles:subtitles',
-      '--osd-font-size=40',
       '--autofit-larger=90%x90%',
       '--save-position-on-quit=no',
       '--resume-playback=no',
@@ -355,7 +343,9 @@ export class PlayerController extends EventEmitter {
     const prev = this.cur
     if (prev && !prev.finished) this.saveNow()
     const mpv = await this.ensureMpv()
-    this.cur = { ...item, position: startAt, duration: null, paused: false, watchedMarked: false, finished: false, introSkipped: false, introOffered: false, nearEnd: false }
+    const hasNext =
+      !!item.showKey && !!this.library.adjacentEpisode(item.showKey, { season: item.season!, episode: item.episode!, episodeEnd: item.episodeEnd }, 1)
+    this.cur = { ...item, position: startAt, duration: null, paused: false, watchedMarked: false, finished: false, introSkipped: false, introOffered: false, nearEnd: false, hasNext, chapterIntro: null, audioIntro: null }
     this.introMarkStart = null
     this.introCanSkip = false
     this.tracks = []
@@ -390,8 +380,8 @@ export class PlayerController extends EventEmitter {
   private onEvent(e: MpvEvent): void {
     const c = this.cur
     if (e.event === 'file-loaded') {
-      void this.applyTracks()
-      if (c) this.mpv?.osd(`${c.title}\n${c.subtitle}`, 2500)
+      void this.applyTracks() // the controls show the title for a moment
+      void this.readChapters()
       return
     }
     if (e.event === 'end-file' && e.reason === 'error') {
@@ -470,7 +460,56 @@ export class PlayerController extends EventEmitter {
     return this.showPrefs().intro
   }
 
+  /** Looks for an opening chapter in the file that just loaded. */
+  private async readChapters(): Promise<void> {
+    const c = this.cur
+    const mpv = this.mpv
+    if (!c || !mpv) return
+    try {
+      const chapters = await mpv.get<Chapter[]>('chapter-list')
+      const duration = (await mpv.get<number>('duration')) ?? c.duration
+      if (this.cur !== c) return // another file meanwhile
+      c.chapterIntro = introFromChapters(chapters, typeof duration === 'number' ? duration : null)
+      this.emitState()
+      if (!c.chapterIntro) this.findAudioIntro(c)
+    } catch {
+      /* file closed meanwhile */
+    }
+  }
+
+  /**
+   * No intro chapter: compare the sound with the episodes before and after
+   * (in the background, once per file; the result is remembered).
+   */
+  private findAudioIntro(c: Current): void {
+    const finder = this.introFinder
+    if (!finder || !c.showKey || c.season === null || c.episode === null) return
+    const known = finder.lookup(c.path)
+    if (known !== undefined) {
+      c.audioIntro = known
+      this.emitState()
+      return
+    }
+    const from = { season: c.season, episode: c.episode, episodeEnd: c.episodeEnd }
+    const neighbours: string[] = []
+    for (const dir of [1, -1] as const) {
+      const path = this.library.adjacentEpisode(c.showKey, from, dir)?.files.find((f) => f.present)?.path
+      if (path) neighbours.push(path)
+    }
+    if (neighbours.length === 0) return
+    finder
+      .analyze(c.path, neighbours)
+      .then((seg) => {
+        if (this.cur !== c || !seg) return
+        c.audioIntro = seg
+        this.emitState()
+      })
+      .catch(() => undefined) // no sound, unreadable file: the show's markers still work
+  }
+
   private introWindowNow(): { start: number; end: number } | null {
+    if (this.cur?.chapterIntro) return this.cur.chapterIntro
+    if (this.cur?.audioIntro) return this.cur.audioIntro
     const m = this.introMarkers()
     return m ? introWindow(m, this.cur?.duration ?? null) : null
   }
@@ -478,7 +517,7 @@ export class PlayerController extends EventEmitter {
   /** Offers (or does) the skip when playback enters the intro. */
   private checkIntro(pos: number): void {
     const c = this.cur!
-    const w = c.showKey && this.introMarkStart === null ? this.introWindowNow() : null
+    const w = this.introMarkStart === null ? this.introWindowNow() : null
     const inside = !!w && !c.introSkipped && isInIntro(pos, w)
     if (inside !== this.introCanSkip) {
       this.introCanSkip = inside
@@ -513,11 +552,18 @@ export class PlayerController extends EventEmitter {
   private onIntroKey(remark: boolean): void {
     const c = this.cur
     if (!c) return
+    const pos = c.position
+    const found = c.chapterIntro ?? c.audioIntro
+    if (found && !remark) {
+      // intro found in the file's chapters or by its sound: nothing to mark
+      if (pos >= Math.max(0, found.start - 5) && pos < found.end) this.skipIntroTo(found.end, 'Générique passé')
+      else this.mpv?.osd(`Générique trouvé automatiquement, de ${formatClock(found.start)} à ${formatClock(found.end)}`, 3000)
+      return
+    }
     if (!c.showKey) {
       this.mpv?.osd('Passer le générique marche pour les séries', 2000)
       return
     }
-    const pos = c.position
     if (this.introMarkStart !== null) {
       // second press: end of the intro
       try {

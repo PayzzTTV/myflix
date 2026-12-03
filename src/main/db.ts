@@ -126,6 +126,18 @@ const MIGRATIONS: string[] = [
     body       TEXT NOT NULL,
     fetched_at INTEGER NOT NULL
   );
+  `,
+  /* 2 */ `
+  -- Intro found by comparing the sound of neighbouring episodes (one row per file).
+  -- intro_start/intro_end NULL: analysed, no intro found. size: redo if the file changes.
+  CREATE TABLE intro_detect (
+    path        TEXT PRIMARY KEY,
+    size        INTEGER NOT NULL,
+    intro_start REAL,
+    intro_end   REAL,
+    algo        INTEGER NOT NULL,
+    analyzed_at INTEGER NOT NULL
+  );
   `
 ]
 
