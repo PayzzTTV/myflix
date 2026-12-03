@@ -131,6 +131,8 @@ function pad(n: number): string {
  */
 export class PlayerController extends EventEmitter {
   private mpv: MpvProcess | null = null
+  /** Myflix is quitting: nothing is written any more (see cleanup) */
+  private closing = false
   private starting: Promise<MpvProcess> | null = null
   /** temporary folder of the progress-bar previews, deleted when the player closes */
   private thumbDir: string | null = null
@@ -249,8 +251,16 @@ export class PlayerController extends EventEmitter {
     this.windowFrame = fn
   }
 
-  /** Myflix quits: remove the temporary previews even if mpv has not closed yet. */
+  /**
+   * Myflix quits (its database is about to close): stop listening to mpv, whose
+   * exit may only arrive afterwards, and never write again. The position was
+   * saved by stop() just before. Also removes the temporary previews.
+   */
   cleanup(): void {
+    this.closing = true
+    this.cancelCountdown()
+    this.mpv?.removeAllListeners('exit')
+    this.mpv?.removeAllListeners('event')
     this.removeThumbs()
   }
 
@@ -681,7 +691,7 @@ export class PlayerController extends EventEmitter {
 
   private saveNow(): void {
     const c = this.cur
-    if (!c || c.finished) return
+    if (!c || c.finished || this.closing) return
     this.lastSave = Date.now()
     if (c.watchedMarked) return // already "vu": position stays at 0
     this.library.recordProgress(c.target, c.position, c.duration)

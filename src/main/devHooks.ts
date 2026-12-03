@@ -57,6 +57,18 @@ export async function runDevHooks(win: BrowserWindow, library: LibraryService, p
     win.on('close', at('window close'))
     win.on('closed', at('window closed'))
     player.on('closed', at('player closed'))
+    if (process.env.MYFLIX_SMOKE_QUIT === 'late') {
+      // mpv says it closed after Myflix closed its database (seen on a real Mac): must not throw
+      const mpv = player.debugMpv
+      app.on('will-quit', () => {
+        try {
+          mpv?.emit('exit')
+          console.log('[smoke] late mpv exit: ok')
+        } catch (e) {
+          console.log('[smoke] late mpv exit: ERROR', e instanceof Error ? e.message : e)
+        }
+      })
+    }
     console.log('[smoke] playing, now SIGTERM')
     process.kill(process.pid, 'SIGTERM')
     return
