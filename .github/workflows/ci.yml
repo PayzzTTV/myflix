@@ -1,0 +1,33 @@
+# Vérifications à chaque push et pull request : types, tests, failles connues.
+# Rien n'est publié, aucune clé n'est utilisée.
+name: Vérifications
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Tests
+        # (les tests qui ont besoin de mpv sont sautés : mpv n'est pas installé ici)
+        run: npm test
+      - name: Construction
+        run: npx electron-vite build
+      - name: Failles connues dans ce qui est livré avec l'app (bloquant à partir de « high »)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Failles connues dans les outils de construction (pour information)
+        run: npm audit --audit-level=high || true
