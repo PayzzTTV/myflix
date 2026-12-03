@@ -10,6 +10,7 @@ import { findMpv, MpvProcess, type MpvEvent } from './mpv'
 import { mpvIpcPath } from '../platform/mpvLocate'
 import { chooseTracks, trackLang, type Track } from './tracks'
 import type { IntroFinder } from '../intro/detector'
+import { mpvWindowArgs, type WindowFrame } from './windowPlace'
 
 /** Played share of a file after which it counts as watched. */
 export const WATCHED_RATIO = 0.92
@@ -133,6 +134,8 @@ export class PlayerController extends EventEmitter {
   private starting: Promise<MpvProcess> | null = null
   /** temporary folder of the progress-bar previews, deleted when the player closes */
   private thumbDir: string | null = null
+  /** Myflix window, where the mpv window opens (set by index.ts) */
+  private windowFrame: () => WindowFrame | null = () => null
   private cur: Current | null = null
   private tracks: Track[] = []
   private tracksAppliedAt = 0
@@ -239,6 +242,11 @@ export class PlayerController extends EventEmitter {
     this.mpv?.quit()
   }
 
+  /** Where the mpv window opens: over the Myflix window. */
+  setWindowFrame(fn: () => WindowFrame | null): void {
+    this.windowFrame = fn
+  }
+
   /** Myflix quits: remove the temporary previews even if mpv has not closed yet. */
   cleanup(): void {
     this.removeThumbs()
@@ -336,7 +344,7 @@ export class PlayerController extends EventEmitter {
       '--title=${media-title} — Myflix',
       '--sub-auto=fuzzy',
       '--sub-file-paths=Subs:subs:Sous-titres:sous-titres:Subtitles:subtitles',
-      '--autofit-larger=90%x90%',
+      ...mpvWindowArgs(process.platform, this.windowFrame()),
       '--save-position-on-quit=no',
       '--resume-playback=no',
       // dev only: e.g. "--vo=null --ao=null --force-window=no" for headless tests

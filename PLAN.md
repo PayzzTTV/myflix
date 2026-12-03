@@ -24,6 +24,7 @@ Chaque étape est commitée en local. Rien n'est poussé sur GitHub et ton app n
 Ensuite :
 
 - **Aperçus sur la barre** : au survol de la barre de progression, une image de la vidéo à cet endroit. Un second mpv invisible lit l'image (0,2 à 0,5 s) dans un dossier temporaire, effacé à la fermeture du lecteur.
+- **Lecture « dans » la fenêtre Myflix (Mac)** : la vidéo s'ouvre exactement à la place de la fenêtre Myflix (taille, position, écran, plein écran), sans icône mpv dans le Dock ni dans Cmd-Tab. Techniquement deux fenêtres ; la vraie intégration (libmpv dans Myflix) reste possible plus tard. Windows : garde l'ancienne fenêtre en attendant un essai sur un vrai PC.
 
 ## À voir ensemble
 
@@ -33,5 +34,5 @@ Ensuite :
 
 ## Prochains jalons proposés (dans cet ordre)
 
-1. **Lecture dans la fenêtre Myflix** (« tout-en-un », étape 2) : la vidéo s'affiche dans Myflix au lieu d'une fenêtre mpv. Gros jalon : il faut un module natif (libmpv) compilé pour Electron, sur Mac puis Windows.
+1. **Vraie lecture dans la fenêtre Myflix** (si l'illusion ne suffit pas) : la vidéo dessinée dans Myflix même. Gros jalon : module natif (libmpv) compilé pour Electron, sur Mac puis Windows.
 2. **App signée et notarisée par Apple** : plus d'avertissement au premier lancement. Demande un compte développeur Apple (99 € par an).

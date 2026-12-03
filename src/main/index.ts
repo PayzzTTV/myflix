@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Menu, nativeTheme, protocol, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeTheme, protocol, screen, shell } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EVENTS } from '@shared/api'
@@ -73,6 +73,9 @@ function createWindow(): BrowserWindow {
   return win
 }
 
+/** Dialogs Myflix shows while a video plays (the window must stay in front for them). */
+let dialogsOpen = 0
+
 function broadcast(channel: string, payload?: unknown): void {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, payload)
 }
@@ -92,12 +95,17 @@ async function confirmTrash(labels: string[]): Promise<{ accepted: boolean; keep
     checkboxLabel: 'Me demander confirmation',
     checkboxChecked: true
   }
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.show()
+  dialogsOpen++ // Myflix comes to the front during playback: do not step aside meanwhile
+  try {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.show()
+    }
+    const res = mainWindow ? await dialog.showMessageBox(mainWindow, opts) : await dialog.showMessageBox(opts)
+    return { accepted: res.response === 0, keepAsking: res.checkboxChecked }
+  } finally {
+    dialogsOpen--
   }
-  const res = mainWindow ? await dialog.showMessageBox(mainWindow, opts) : await dialog.showMessageBox(opts)
-  return { accepted: res.response === 0, keepAsking: res.checkboxChecked }
 }
 
 function buildMenu(): void {
@@ -172,6 +180,14 @@ if (!app.requestSingleInstanceLock()) {
     const introFinder = new IntroDetector(database, () => findMpv(loadMpvPath(database)))
     player = new PlayerController(lib, () => loadSettings(database), resourcePath('mpv', 'input.conf'), () => loadMpvPath(database), introFinder)
     player.on('state', (st) => broadcast(EVENTS.playerState, st))
+    // the video opens where the Myflix window is, at its size (macOS)
+    player.setWindowFrame(() => {
+      const w = mainWindow
+      if (!w || w.isDestroyed() || w.isMinimized()) return null
+      const b = w.getBounds()
+      const d = screen.getDisplayMatching(b)
+      return { ...b, fullscreen: w.isFullScreen(), display: { label: d.label, x: d.bounds.x, y: d.bounds.y, scaleFactor: d.scaleFactor } }
+    })
     const pl = player
     endActions = new EndActions({
       endActionFor: (k) => lib.endActionFor(k),
@@ -197,6 +213,11 @@ if (!app.requestSingleInstanceLock()) {
     // hiding Myflix hands it over. Windows: mpv's own --focus-on does it.)
     player.on('focus', () => {
       if (process.platform === 'darwin') app.hide()
+    })
+    // mpv has no Dock icon nor Cmd-Tab entry (windowPlace.ts): going back to Myflix
+    // (Dock, Cmd-Tab) while a video plays means going back to the video.
+    app.on('did-become-active', () => {
+      if (process.platform === 'darwin' && pl.active && dialogsOpen === 0) app.hide()
     })
     player.on('closed', (c) => {
       endActions?.onPlayerClosed()
