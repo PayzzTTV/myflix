@@ -22,6 +22,7 @@ BUILD_DIR="$PWD/.install-build"
 echo "▶ Construction de Myflix ($ARCH)…"
 [ -d node_modules ] || npm install
 npx electron-vite build
+node scripts/bundle-mpv.mjs "$ARCH" # mpv inclus dans l'app (si Homebrew en a un pour ce Mac)
 rm -rf "$BUILD_DIR"
 npx electron-builder --mac --"$ARCH" --dir --config.directories.output="$BUILD_DIR" >/dev/null
 NEW_APP="$BUILD_DIR/$OUT_SUB/$APP_NAME"

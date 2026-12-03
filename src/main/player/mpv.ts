@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { existsSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
-import { mpvCandidates } from '../platform/mpvLocate'
+import { bundledMpv, bundledVulkanDriver, mpvCandidates } from '../platform/mpvLocate'
 
 const isFile = (p: string): boolean => {
   try {
@@ -29,13 +29,27 @@ function wingetPackages(): string[] {
 
 /**
  * Finds the mpv binary: the one the user picked, else a usual install location
- * (Homebrew on macOS; winget, Scoop, Chocolatey, Program Files or PATH on Windows).
+ * (Homebrew on macOS; winget, Scoop, Chocolatey, Program Files or PATH on Windows),
+ * else the copy carried inside Myflix.app (macOS).
  */
 export function findMpv(chosen?: string | null): string | null {
   const env = process.env.MYFLIX_MPV_PATH
   if (env && !process.env.MYFLIX_PACKAGED && isFile(env)) return env
   if (chosen && isFile(chosen)) return chosen
-  return [...mpvCandidates(process.platform, process.env), ...wingetPackages()].find(isFile) ?? null
+  const bundled = bundledMpv(process.platform, process.resourcesPath)
+  return [...mpvCandidates(process.platform, process.env), ...wingetPackages(), ...(bundled ? [bundled] : [])].find(isFile) ?? null
+}
+
+/** Environment for mpv; the copy carried by Myflix gets its own Vulkan driver (MoltenVK). */
+export function mpvEnv(mpvPath: string): NodeJS.ProcessEnv {
+  if (process.platform !== 'darwin') return process.env
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}` }
+  const driver = bundledVulkanDriver(mpvPath)
+  if (isFile(driver)) {
+    env.VK_DRIVER_FILES = driver
+    env.VK_ICD_FILENAMES = driver // older name of the same setting
+  }
+  return env
 }
 
 export interface MpvEvent {
@@ -70,8 +84,7 @@ export class MpvProcess extends EventEmitter {
   static async start(mpvPath: string, args: string[], socketPath: string): Promise<MpvProcess> {
     // A stale Unix socket from a crash would block mpv; Windows named pipes vanish on their own.
     if (process.platform !== 'win32' && existsSync(socketPath)) unlinkSync(socketPath)
-    const env =
-      process.platform === 'darwin' ? { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}` } : process.env
+    const env = mpvEnv(mpvPath)
     const proc = spawn(mpvPath, [`--input-ipc-server=${socketPath}`, ...args], { stdio: 'ignore', env, windowsHide: false })
     const mpv = new MpvProcess(proc, socketPath)
     await mpv.connect()

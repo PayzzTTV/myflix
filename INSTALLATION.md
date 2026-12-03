@@ -121,7 +121,7 @@ L'installateur est créé dans `release\0.1.0\Myflix-0.1.0-setup-x64.exe`. Doubl
 2. Double-clique sur le `.dmg` et glisse **Myflix** dans **Applications**.
 3. **Premier lancement** : fais un clic droit (ou ctrl-clic) sur Myflix → **Ouvrir**, puis encore **Ouvrir**.
    Sur les macOS récents, si ça ne suffit pas : **Réglages Système → Confidentialité et sécurité**, tout en bas, **Ouvrir quand même**.
-4. Installe mpv si ce n'est pas déjà fait (voir [étape 2 et 3 du tuto Mac](#2-installer-homebrew)) :
+4. Avec le fichier `arm64`, mpv est en général déjà inclus dans l'app : rien à faire. Si Myflix affiche « Il manque le lecteur vidéo » (par exemple avec le fichier `x64`), installe mpv (voir [étape 2 et 3 du tuto Mac](#2-installer-homebrew)) :
 
 ```bash
 brew install mpv

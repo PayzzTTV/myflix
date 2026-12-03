@@ -16,10 +16,11 @@
     "postinstall": "electron-builder install-app-deps",
     "fixtures": "node scripts/make-fixtures.mts",
     "make-icon": "sh scripts/make-icon.sh",
-    "dist": "npm run typecheck && npm test && electron-vite build && electron-builder --mac --arm64 --x64",
-    "dist:arm64": "electron-vite build && electron-builder --mac --arm64",
-    "dist:x64": "electron-vite build && electron-builder --mac --x64",
+    "dist": "npm run typecheck && npm test && electron-vite build && node scripts/bundle-mpv.mjs arm64 && node scripts/bundle-mpv.mjs x64 && electron-builder --mac --arm64 --x64",
+    "dist:arm64": "electron-vite build && node scripts/bundle-mpv.mjs arm64 && electron-builder --mac --arm64",
+    "dist:x64": "electron-vite build && node scripts/bundle-mpv.mjs x64 && electron-builder --mac --x64",
     "install-app": "zsh scripts/install-app.sh",
+    "bundle-mpv": "node scripts/bundle-mpv.mjs",
     "dist:win": "electron-vite build && electron-builder --win --x64"
   },
   "dependencies": {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EpisodeItem } from '../src/shared/types'
 import { episodeLabel, uiStateFor, type UiInput } from '../src/main/player/player'
-import { looksLikeMpv, mpvCandidates, mpvIpcPath } from '../src/main/platform/mpvLocate'
+import { bundledMpv, bundledVulkanDriver, looksLikeMpv, mpvCandidates, mpvIpcPath } from '../src/main/platform/mpvLocate'
 
 const ep = (season: number, episode: number, title: string | null = null): EpisodeItem => ({
   id: episode,
@@ -134,5 +134,16 @@ describe('local update check', () => {
 
   it('quotes the source folder in the Terminal script', () => {
     expect(installCommand("/Users/a/mes projets/l'app")).toContain(`cd '/Users/a/mes projets/l'\\''app'`)
+  })
+})
+
+describe('mpv carried inside Myflix.app', () => {
+  it('is looked for in the app resources, on macOS only', () => {
+    expect(bundledMpv('darwin', '/Applications/Myflix.app/Contents/Resources')).toBe('/Applications/Myflix.app/Contents/Resources/mpv-bin/bin/mpv')
+    expect(bundledMpv('darwin', undefined)).toBeNull()
+    expect(bundledMpv('win32', 'C:\\Myflix\\resources')).toBeNull()
+  })
+  it('comes with its own Vulkan driver file (MoltenVK)', () => {
+    expect(bundledVulkanDriver('/A/Myflix.app/Contents/Resources/mpv-bin/bin/mpv')).toBe('/A/Myflix.app/Contents/Resources/mpv-bin/share/vulkan/icd.d/MoltenVK_icd.json')
   })
 })

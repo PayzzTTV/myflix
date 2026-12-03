@@ -45,7 +45,9 @@ Si mpv est déjà installé ailleurs (Scoop, Chocolatey, dossier téléchargé d
 
 ### Installer mpv sur Mac (le lecteur vidéo)
 
-Myflix utilise mpv pour lire les vidéos, et mpv s'installe avec [Homebrew](https://brew.sh).
+Myflix utilise mpv pour lire les vidéos. **La version pour puce Apple (`arm64`) contient déjà mpv** quand elle a été construite sur un Mac où mpv est installé avec Homebrew : il n'y a alors rien à installer. Un mpv installé sur le Mac reste prioritaire.
+
+Sinon (version Intel, ou app construite sans mpv), installe mpv avec [Homebrew](https://brew.sh).
 
 1. Ouvre le **Terminal** (Applications → Utilitaires).
 2. Si Homebrew n'est pas encore installé, colle la commande donnée sur [brew.sh](https://brew.sh) et suis les instructions.
@@ -256,6 +258,8 @@ Les séries et films de ce disque restent dans la bibliothèque, marqués « Dis
 ## Pour les développeurs
 
 Il faut Node 22 ou plus récent, et mpv installé avec Homebrew.
+
+À la construction (`npm run dist`, `npm run install-app`), `scripts/bundle-mpv.mjs` copie dans l'app le mpv de Homebrew, ses bibliothèques et MoltenVK (environ 66 Mo, rien n'est téléchargé). S'il n'y a pas de mpv Homebrew pour ce processeur, l'app est construite sans et utilise le mpv installé. mpv et FFmpeg sont des logiciels libres sous licence GPL/LGPL : leur code source est sur [mpv.io](https://mpv.io) et [ffmpeg.org](https://ffmpeg.org).
 
 ```bash
 npm install

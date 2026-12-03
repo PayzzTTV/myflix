@@ -20,6 +20,8 @@ asarUnpack:
 extraResources:
   - from: resources/mpv
     to: mpv
+# macOS : copie le mpv préparé par scripts/bundle-mpv.mjs dans Contents/Resources/mpv-bin
+afterPack: scripts/after-pack.cjs
 electronLanguages: [fr, en]
 publish: null
 mac:

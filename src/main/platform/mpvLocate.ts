@@ -40,3 +40,18 @@ export function looksLikeMpv(path: string, platform: string): boolean {
 export function mpvIpcPath(platform: string, pid: number, tmp: string): string {
   return platform === 'win32' ? `\\\\.\\pipe\\myflix-mpv-${pid}` : nodePath.posix.join(tmp, `myflix-mpv-${pid}.sock`)
 }
+
+/** mpv carried inside Myflix.app (scripts/bundle-mpv.mjs): used when no mpv is installed. */
+export function bundledMpv(platform: string, resourcesPath: string | undefined): string | null {
+  if (platform !== 'darwin' || !resourcesPath) return null
+  return nodePath.posix.join(resourcesPath, 'mpv-bin', 'bin', 'mpv')
+}
+
+/**
+ * Vulkan driver file (MoltenVK) that goes with a copy of mpv made by
+ * scripts/bundle-mpv.mjs (…/bin/mpv → …/share/vulkan/icd.d/MoltenVK_icd.json).
+ */
+export function bundledVulkanDriver(mpvPath: string): string {
+  const p = nodePath.posix
+  return p.join(p.dirname(p.dirname(mpvPath)), 'share', 'vulkan', 'icd.d', 'MoltenVK_icd.json')
+}
