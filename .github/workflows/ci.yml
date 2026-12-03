@@ -17,7 +17,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # même version que sur le Mac de dev : le package-lock.json est écrit par npm 11
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: Types
