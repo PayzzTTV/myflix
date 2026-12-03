@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseIntro, introFromChapters } from '../src/main/player/intro'
+import { chooseIntro, creditsFromChapters, creditsFromEnd, creditsStep, introFromChapters } from '../src/main/player/intro'
 
 const ch = (...list: [string, number][]) => list.map(([title, time]) => ({ title, time }))
 
@@ -51,5 +51,42 @@ describe('which intro counts', () => {
   it('markers set by hand win over everything', () => {
     expect(chooseIntro({ manual, manualWins: true, chapter, audio })).toBe(manual)
     expect(chooseIntro({ manual: null, manualWins: true, chapter, audio })).toBe(chapter)
+  })
+})
+
+describe('end credits', () => {
+  it('reads the credits chapter near the end', () => {
+    expect(creditsFromChapters(ch(['Opening', 0], ['Partie A', 90], ['Ending', 1300], ['Preview', 1390]), 1420)).toBe(1300)
+    expect(creditsFromChapters(ch(['Épisode', 0], ['Générique de fin', 2500]), 2700)).toBe(2500)
+    expect(creditsFromChapters(ch(['Chapitre 1', 0], ['Credits', 2580]), 2700)).toBe(2580)
+  })
+
+  it('never takes the opening or a chapter too early for credits', () => {
+    expect(creditsFromChapters(ch(['Opening Credits', 0], ['Partie A', 90]), 1420)).toBeNull()
+    expect(creditsFromChapters(ch(['Ending', 300], ['Partie B', 400]), 1420)).toBeNull()
+    expect(creditsFromChapters(ch(['Ending', 1418]), 1420)).toBeNull()
+    expect(creditsFromChapters(null, 1420)).toBeNull()
+    expect(creditsFromChapters(ch(['Ending', 1300]), null)).toBeNull()
+  })
+
+  it('turns a time before the end into a position, only in the last part', () => {
+    expect(creditsFromEnd(90, 1420)).toBe(1330)
+    expect(creditsFromEnd(1000, 1420)).toBeNull()
+    expect(creditsFromEnd(null, 1420)).toBeNull()
+    expect(creditsFromEnd(90, null)).toBeNull()
+  })
+
+  it('ends the episode when the credits start, and undoes it if the user goes back', () => {
+    const playing = { creditsAt: 1300, finished: false, endedByCredits: false, hasNext: true }
+    expect(creditsStep(playing, 1299)).toBeNull()
+    expect(creditsStep(playing, 1300.2)).toBe('end')
+    const ended = { ...playing, finished: true, endedByCredits: true }
+    expect(creditsStep(ended, 1310)).toBeNull()
+    expect(creditsStep(ended, 1298)).toBeNull() // small step back: still the credits
+    expect(creditsStep(ended, 1200)).toBe('undo')
+    // last episode: the credits play to the end; finished normally: never undone
+    expect(creditsStep({ ...playing, hasNext: false }, 1350)).toBeNull()
+    expect(creditsStep({ ...ended, endedByCredits: false }, 100)).toBeNull()
+    expect(creditsStep({ ...playing, creditsAt: null }, 1400)).toBeNull()
   })
 })

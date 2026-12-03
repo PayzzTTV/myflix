@@ -88,9 +88,9 @@ function longestRun(a: AudioPrint, b: AudioPrint, off: number): { from: number; 
 
 /**
  * The intro two episodes share: the longest passage of the same sound, between
- * MIN_INTRO and MAX_INTRO seconds, in each of the two files. null: none.
+ * MIN_INTRO and MAX_INTRO seconds (or the given limits), in each of the two files. null: none.
  */
-export function commonIntro(a: AudioPrint, b: AudioPrint): { a: Segment; b: Segment } | null {
+export function commonIntro(a: AudioPrint, b: AudioPrint, limits: { min?: number; max?: number } = {}): { a: Segment; b: Segment } | null {
   let best: { from: number; to: number; off: number } | null = null
   for (const off of votedOffsets(a, b)) {
     const run = longestRun(a, b, off)
@@ -98,10 +98,27 @@ export function commonIntro(a: AudioPrint, b: AudioPrint): { a: Segment; b: Segm
   }
   if (!best) return null
   const seconds = (best.to - best.from + 1) * a.hop
-  if (seconds < MIN_INTRO || seconds > MAX_INTRO) return null
+  if (seconds < (limits.min ?? MIN_INTRO) || seconds > (limits.max ?? MAX_INTRO)) return null
   const round = (v: number): number => Math.round(v * 10) / 10
   return {
     a: { start: round(best.from * a.hop), end: round((best.to + 1) * a.hop) },
     b: { start: round((best.from - best.off) * b.hop), end: round((best.to + 1 - best.off) * b.hop) }
   }
+}
+
+/** Longest end credits taken, and how close to the end they must run. */
+export const MAX_CREDITS = 290
+const CREDITS_REACH_END = 30
+
+/**
+ * End credits two episodes share, from the last minutes of each: the common
+ * passage must run until (almost) the end, so that the end of a story is never
+ * taken for credits. Result: seconds before the end of `a` where they start.
+ */
+export function commonCredits(a: AudioPrint, b: AudioPrint): { aFromEnd: number; bFromEnd: number } | null {
+  const found = commonIntro(a, b, { min: MIN_INTRO, max: MAX_CREDITS })
+  if (!found) return null
+  if (a.seconds - found.a.end > CREDITS_REACH_END || b.seconds - found.b.end > CREDITS_REACH_END) return null
+  const round = (v: number): number => Math.round(v * 10) / 10
+  return { aFromEnd: round(a.seconds - found.a.start), bFromEnd: round(b.seconds - found.b.start) }
 }

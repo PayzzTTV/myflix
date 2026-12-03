@@ -22,6 +22,8 @@ const SILENCE = (32768 * 0.002) ** 2
 export interface AudioPrint {
   /** seconds between two frames */
   hop: number
+  /** length of the analysed sound, in seconds */
+  seconds: number
   bits: Uint32Array
   /** 1: silent frame (no meaningful bits) */
   silent: Uint8Array
@@ -124,5 +126,5 @@ export async function fingerprint(pcm: Int16Array, framesPerSlice = 600): Promis
     prev = cur
     cur = t
   }
-  return { hop: HOP / SAMPLE_RATE, bits, silent }
+  return { hop: HOP / SAMPLE_RATE, seconds: pcm.length / SAMPLE_RATE, bits, silent }
 }

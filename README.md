@@ -164,6 +164,8 @@ Des boutons apparaissent aussi sur la vidéo : **Passer le générique** pendant
 
 Si rien n'est trouvé, ou si Myflix se trompe, marque le générique toi-même pendant un épisode : `i` quand il commence, puis `i` quand il se termine (`Maj` + `i` pour le marquer à nouveau). Ton repère vaut pour toute la série et passe avant la détection automatique. Tu peux aussi le modifier ou le réinitialiser sur la fiche de la série.
 
+**Épisode suivant** apparaît aussi dès que le **générique de fin** commence, avec son compte à rebours, pendant que le générique continue de passer. Myflix le repère de la même façon : un chapitre « Ending », « Credits » ou « Générique de fin » dans le fichier, sinon le son que la fin de l'épisode partage avec celle des épisodes voisins (ses 5 dernières minutes). Si tu reviens en arrière avant le générique de fin, le compte à rebours s'annule. Au dernier épisode disponible, le générique passe jusqu'au bout.
+
 Ces raccourcis et ces boutons ne concernent que les fenêtres mpv ouvertes par Myflix. Ta configuration mpv personnelle n'est pas modifiée.
 
 ### Épisodes terminés

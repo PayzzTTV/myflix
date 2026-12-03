@@ -101,3 +101,44 @@ export function chooseIntro(o: { manual: Window | null; manualWins: boolean; cha
   if (o.manual && o.manualWins) return o.manual
   return o.chapter ?? o.audio ?? o.manual
 }
+
+/** Chapter names of end credits ("Ending", "Credits", "Générique de fin", "ED", "Outro"…). */
+const CREDITS_NAME = /\b(ending|end credits|credits|credit|generique de fin|generique fin|ed|outro|fin)\b/
+const NOT_CREDITS_NAME = /\b(opening|intro|preview|apercu|next|prochainement|bande annonce)\b/
+/** End credits start in the last part of an episode. */
+const CREDITS_EARLIEST_START = 0.65
+
+/** Start of the end credits read from the file's chapters. null: no such chapter. */
+export function creditsFromChapters(chapters: Chapter[] | null | undefined, duration: number | null): number | null {
+  if (!Array.isArray(chapters) || !duration) return null
+  const list = chapters.filter((c) => c && typeof c.time === 'number' && Number.isFinite(c.time)).slice().sort((a, b) => a.time - b.time)
+  for (const c of list) {
+    const name = plain(c.title ?? '')
+    if (!CREDITS_NAME.test(name) || NOT_CREDITS_NAME.test(name)) continue
+    if (c.time < duration * CREDITS_EARLIEST_START || c.time > duration - 5) continue
+    return c.time
+  }
+  return null
+}
+
+/** Start of the end credits found by sound, from "seconds before the end". */
+export function creditsFromEnd(fromEnd: number | null | undefined, duration: number | null): number | null {
+  if (!fromEnd || !duration) return null
+  const at = duration - fromEnd
+  return at >= duration * CREDITS_EARLIEST_START ? at : null
+}
+
+/**
+ * What reaching a position means for the end credits: 'end' when they start
+ * (the episode counts as finished, "Épisode suivant" shows), 'undo' when the
+ * user went back before them, null otherwise.
+ */
+export function creditsStep(
+  s: { creditsAt: number | null; finished: boolean; endedByCredits: boolean; hasNext: boolean },
+  pos: number
+): 'end' | 'undo' | null {
+  if (s.creditsAt === null) return null
+  if (!s.finished && s.hasNext && pos >= s.creditsAt) return 'end'
+  if (s.finished && s.endedByCredits && pos < s.creditsAt - 3) return 'undo'
+  return null
+}

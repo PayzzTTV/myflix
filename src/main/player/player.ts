@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { AppSettings, EpisodeItem, IntroMarkers, PlayerClosed, PlayerState, PlayTarget, ShowPrefs } from '@shared/types'
-import { chooseIntro, formatClock, introFromChapters, introWindow, isInIntro, type Chapter } from './intro'
+import { chooseIntro, creditsFromChapters, creditsStep, creditsFromEnd, formatClock, introFromChapters, introWindow, isInIntro, type Chapter } from './intro'
 import type { LibraryService } from '../library/service'
 import { RESUME_MIN_SECONDS } from '../library/progress'
 import { findMpv, MpvProcess, type MpvEvent } from './mpv'
@@ -52,6 +52,10 @@ interface Current extends Playable {
   chapterIntro: { start: number; end: number } | null
   /** intro found by comparing the sound with neighbouring episodes */
   audioIntro: { start: number; end: number } | null
+  /** where the end credits start (chapter or sound shared with neighbouring episodes); null: unknown */
+  creditsAt: number | null
+  /** the episode was ended early because its credits started (undone if the user goes back) */
+  endedByCredits: boolean
 }
 
 /** What the on-video buttons (resources/mpv/myflix_ui.lua) show. */
@@ -345,7 +349,7 @@ export class PlayerController extends EventEmitter {
     const mpv = await this.ensureMpv()
     const hasNext =
       !!item.showKey && !!this.library.adjacentEpisode(item.showKey, { season: item.season!, episode: item.episode!, episodeEnd: item.episodeEnd }, 1)
-    this.cur = { ...item, position: startAt, duration: null, paused: false, watchedMarked: false, finished: false, introSkipped: false, introOffered: false, nearEnd: false, hasNext, chapterIntro: null, audioIntro: null }
+    this.cur = { ...item, position: startAt, duration: null, paused: false, watchedMarked: false, finished: false, introSkipped: false, introOffered: false, nearEnd: false, hasNext, chapterIntro: null, audioIntro: null, creditsAt: null, endedByCredits: false }
     this.introMarkStart = null
     this.introCanSkip = false
     this.tracks = []
@@ -423,8 +427,30 @@ export class PlayerController extends EventEmitter {
       this.library.markFinished(c.target, c.duration)
     }
     this.checkIntro(pos)
+    this.checkCredits(pos)
     this.checkNearEnd(pos)
     if (Date.now() - this.lastSave >= SAVE_EVERY_MS) this.saveNow()
+  }
+
+  /**
+   * When the end credits start, the episode counts as finished: "Épisode suivant"
+   * (and its countdown) shows over the credits, which keep playing. Going back
+   * before them undoes it.
+   */
+  private checkCredits(pos: number): void {
+    const c = this.cur!
+    const step = creditsStep(c, pos)
+    if (step === 'end') {
+      c.endedByCredits = true
+      this.onEnd()
+    } else if (step === 'undo') {
+      c.endedByCredits = false
+      c.finished = false
+      this.cancelCountdown()
+      this.pendingNext = null
+      this.askingStillThere = false
+      this.emitState()
+    }
   }
 
   /** Shows the "Épisode suivant" button during the last seconds of an episode. */
@@ -469,9 +495,12 @@ export class PlayerController extends EventEmitter {
       const chapters = await mpv.get<Chapter[]>('chapter-list')
       const duration = (await mpv.get<number>('duration')) ?? c.duration
       if (this.cur !== c) return // another file meanwhile
-      c.chapterIntro = introFromChapters(chapters, typeof duration === 'number' ? duration : null)
+      const total = typeof duration === 'number' ? duration : null
+      c.chapterIntro = introFromChapters(chapters, total)
+      c.creditsAt = creditsFromChapters(chapters, total)
       this.emitState()
       if (!c.chapterIntro) this.findAudioIntro(c)
+      if (c.creditsAt === null) this.findAudioCredits(c)
     } catch {
       /* file closed meanwhile */
     }
@@ -515,6 +544,28 @@ export class PlayerController extends EventEmitter {
         anticipate()
       })
       .catch(() => undefined) // no sound, unreadable file: the show's markers still work
+  }
+
+  /** No credits chapter: compare the last minutes with the episodes before and after. */
+  private findAudioCredits(c: Current): void {
+    const finder = this.introFinder
+    if (!finder || !c.showKey || c.season === null || c.episode === null || !c.hasNext) return
+    const apply = (fromEnd: number | null): void => {
+      if (this.cur !== c || fromEnd === null || !c.duration) return
+      c.creditsAt = creditsFromEnd(fromEnd, c.duration)
+    }
+    const known = finder.lookupCredits(c.path)
+    if (known !== undefined) return apply(known)
+    const pathOf = (e: EpisodeItem | null): string | null => e?.files.find((f) => f.present)?.path ?? null
+    const from = { season: c.season, episode: c.episode, episodeEnd: c.episodeEnd }
+    const neighbours = [pathOf(this.library.adjacentEpisode(c.showKey, from, 1)), pathOf(this.library.adjacentEpisode(c.showKey, from, -1))].filter(
+      (p): p is string => !!p
+    )
+    if (neighbours.length === 0) return
+    finder
+      .analyzeCredits(c.path, neighbours)
+      .then(apply)
+      .catch(() => undefined) // the button still shows in the last seconds
   }
 
   /** Intro of the current file: markers set by hand last win, then chapters, sound, older markers. */

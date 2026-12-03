@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fingerprint, SAMPLE_RATE } from '../src/main/intro/fingerprint'
-import { commonIntro } from '../src/main/intro/match'
+import { commonCredits, commonIntro } from '../src/main/intro/match'
 
 /** Seeded "music": a new random note every 0.25 s, with harmonics and a little noise. */
 function music(seed: number, seconds: number, gain = 1): Float64Array {
@@ -67,5 +67,31 @@ describe('intro found by comparing the sound of two episodes', () => {
     const a = await fingerprint(pcm(music(16, 20), jingle, music(17, 20)))
     const b = await fingerprint(pcm(music(18, 33), jingle, music(19, 20)))
     expect(commonIntro(a, b)).toBeNull()
+  })
+})
+
+describe('end credits found by comparing the last minutes of two episodes', () => {
+  const credits = music(77, 45)
+
+  it('finds the shared credits running to the end', async () => {
+    const a = await fingerprint(pcm(music(20, 200), credits))
+    const b = await fingerprint(pcm(music(21, 170), credits, silence(4)))
+    const found = commonCredits(a, b)
+    expect(found).not.toBeNull()
+    expect(Math.abs(found!.aFromEnd - 45)).toBeLessThan(1.5)
+    expect(Math.abs(found!.bFromEnd - 49)).toBeLessThan(1.5)
+  })
+
+  it('does not take a shared passage far from the end for credits', async () => {
+    const a = await fingerprint(pcm(music(22, 60), credits, music(23, 120)))
+    const b = await fingerprint(pcm(music(24, 80), credits, music(25, 110)))
+    expect(commonIntro(a, b)).not.toBeNull()
+    expect(commonCredits(a, b)).toBeNull()
+  })
+
+  it('finds nothing when the endings differ', async () => {
+    const a = await fingerprint(pcm(music(26, 150)))
+    const b = await fingerprint(pcm(music(27, 150)))
+    expect(commonCredits(a, b)).toBeNull()
   })
 })

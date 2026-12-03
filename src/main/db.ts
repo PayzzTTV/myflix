@@ -127,7 +127,7 @@ const MIGRATIONS: string[] = [
     fetched_at INTEGER NOT NULL
   );
   `,
-  /* 2 */ `
+  /* 3 */ `
   -- Intro found by comparing the sound of neighbouring episodes (one row per file).
   -- intro_start/intro_end NULL: analysed, no intro found. size: redo if the file changes.
   CREATE TABLE intro_detect (
@@ -135,6 +135,17 @@ const MIGRATIONS: string[] = [
     size        INTEGER NOT NULL,
     intro_start REAL,
     intro_end   REAL,
+    algo        INTEGER NOT NULL,
+    analyzed_at INTEGER NOT NULL
+  );
+  `,
+  /* 4 */ `
+  -- End credits found the same way, from the last minutes of each file.
+  -- from_end: seconds before the end where they start; NULL: analysed, none found.
+  CREATE TABLE credits_detect (
+    path        TEXT PRIMARY KEY,
+    size        INTEGER NOT NULL,
+    from_end    REAL,
     algo        INTEGER NOT NULL,
     analyzed_at INTEGER NOT NULL
   );

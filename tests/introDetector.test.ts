@@ -69,6 +69,23 @@ describe.skipIf(!MPV)('intro detection with mpv (end to end)', () => {
     rmSync(tmp, { recursive: true, force: true })
   })
 
+  it('finds the end credits from the last minutes and remembers them', async () => {
+    const credits = music(77, 40)
+    const e1 = join(dir, 'Show.S02E01.wav')
+    const e2 = join(dir, 'Show.S02E02.wav')
+    wav(e1, music(31, 400), credits)
+    wav(e2, music(32, 330), credits)
+    const db = openDatabase(':memory:')
+    const finder = new IntroDetector(db, () => MPV, tmp)
+    expect(finder.lookupCredits(e1)).toBeUndefined()
+    const fromEnd = await finder.analyzeCredits(e1, [e2])
+    expect(fromEnd).not.toBeNull()
+    expect(Math.abs(fromEnd! - 40)).toBeLessThan(1.5)
+    expect(finder.lookupCredits(e1)).toBe(fromEnd)
+    expect(Math.abs(finder.lookupCredits(e2)! - 40)).toBeLessThan(1.5)
+    expect(readdirSync(tmp)).toEqual([])
+  }, 60_000)
+
   it('finds the intro of both episodes, remembers it and leaves no temporary file', async () => {
     const intro = music(42, 22)
     const e1 = join(dir, 'Show.S01E01.wav')
