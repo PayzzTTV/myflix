@@ -1,4 +1,4 @@
-import { app, type BrowserWindow } from 'electron'
+import { app, dialog, type BrowserWindow } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { foldersFromPicks, type LibraryService } from './library/service'
 import type { PlayerController } from './player/player'
@@ -15,6 +15,7 @@ import type { TrashState } from '@shared/types'
  *  MYFLIX_SCREENSHOT_JS=js run this in the page before the capture (e.g. click a card)
  *  MYFLIX_SMOKE_PLAY=1     headless playback scenario (use with MYFLIX_MPV_EXTRA_ARGS="--vo=null --ao=null --force-window=no")
  *  MYFLIX_SMOKE_END=1      intro markers + finished episode to the Trash + undo, on a throwaway test library
+ *  MYFLIX_SMOKE_QUIT=1     plays an episode, then asks Myflix to quit (SIGTERM, like npm run install-app)
  */
 export function applyDevUserData(): void {
   if (!app.isPackaged && process.env.MYFLIX_USER_DATA) app.setPath('userData', process.env.MYFLIX_USER_DATA)
@@ -31,6 +32,33 @@ export async function runDevHooks(win: BrowserWindow, library: LibraryService, p
   if (process.env.MYFLIX_SMOKE_END) {
     await smokeEnd(library, player, endActions, db, win).catch((e: unknown) => console.error('[smoke] failed', e))
     app.quit()
+    return
+  }
+  if (process.env.MYFLIX_SMOKE_QUIT) {
+    await library.rescan()
+    for (let i = 0; i < 40 && !library.getSnapshot().shows.length; i++) await wait(250) // first scan still running
+    const show = library.getSnapshot().shows[0]
+    const ep = show && library.getShow(show.key)!.episodes.find((e) => e.available)
+    if (!ep) throw new Error('no episode')
+    await player.play({ kind: 'episode', episodeId: ep.id }, { fromStart: true })
+    await wait(2500)
+    if (process.env.MYFLIX_SMOKE_QUIT === 'dialog') {
+      // like "Mettre à la corbeille ?" between two episodes
+      win.show()
+      void dialog.showMessageBox(win, { message: 'Test de fermeture', buttons: ['OK'] })
+      await wait(1000)
+    }
+    const t0 = Date.now()
+    const at = (what: string) => () => console.log(`[smoke] ${what} +${Date.now() - t0} ms`)
+    app.on('before-quit', at('before-quit'))
+    app.on('will-quit', at('will-quit'))
+    app.on('quit', at('quit'))
+    app.on('window-all-closed', at('window-all-closed'))
+    win.on('close', at('window close'))
+    win.on('closed', at('window closed'))
+    player.on('closed', at('player closed'))
+    console.log('[smoke] playing, now SIGTERM')
+    process.kill(process.pid, 'SIGTERM')
     return
   }
   if (process.env.MYFLIX_SMOKE_PLAY) {

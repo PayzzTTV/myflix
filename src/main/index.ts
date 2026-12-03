@@ -284,7 +284,12 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('before-quit', () => player?.stop())
   // npm run install-app closes Myflix with SIGTERM: quit cleanly so the position is saved.
-  process.on('SIGTERM', () => app.quit())
+  // If something still holds the quit (once, Myflix stayed open after mpv had closed),
+  // leave anyway: the position is already saved by then (player.stop in before-quit).
+  process.on('SIGTERM', () => {
+    app.quit()
+    setTimeout(() => app.exit(0), 8000).unref()
+  })
   app.on('will-quit', () => {
     player?.cleanup()
     library?.stopWatching()

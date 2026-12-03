@@ -239,6 +239,8 @@ export class PlayerController extends EventEmitter {
   }
 
   stop(): void {
+    // Myflix may be quitting: mpv's exit (which saves too) can come after the end.
+    this.saveNow()
     this.mpv?.quit()
   }
 
