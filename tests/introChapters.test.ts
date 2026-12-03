@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { introFromChapters } from '../src/main/player/intro'
+import { chooseIntro, introFromChapters } from '../src/main/player/intro'
 
 const ch = (...list: [string, number][]) => list.map(([title, time]) => ({ title, time }))
 
@@ -35,5 +35,21 @@ describe('intro read from chapters', () => {
 
   it('sorts chapters and stops before the very end', () => {
     expect(introFromChapters(ch(['Fin', 100], ['Intro', 0]), 50)).toEqual({ start: 0, end: 49 })
+  })
+})
+
+describe('which intro counts', () => {
+  const manual = { start: 60, end: 90 }
+  const chapter = { start: 10, end: 40 }
+  const audio = { start: 12, end: 41 }
+  it('chapter, then sound, then markers', () => {
+    expect(chooseIntro({ manual, manualWins: false, chapter, audio })).toBe(chapter)
+    expect(chooseIntro({ manual, manualWins: false, chapter: null, audio })).toBe(audio)
+    expect(chooseIntro({ manual, manualWins: false, chapter: null, audio: null })).toBe(manual)
+    expect(chooseIntro({ manual: null, manualWins: false, chapter: null, audio: null })).toBeNull()
+  })
+  it('markers set by hand win over everything', () => {
+    expect(chooseIntro({ manual, manualWins: true, chapter, audio })).toBe(manual)
+    expect(chooseIntro({ manual: null, manualWins: true, chapter, audio })).toBe(chapter)
   })
 })

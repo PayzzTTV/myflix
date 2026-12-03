@@ -56,6 +56,8 @@ export interface ShowPrefs {
   intro?: IntroMarkers
   /** skip the intro without asking once markers exist */
   autoSkipIntro?: boolean
+  /** markers set by hand win over the intro found automatically (chapters, sound) */
+  introManual?: boolean
   absoluteNumbering?: boolean
   /** audio language picked by hand during playback (normalized code) */
   audioLang?: string

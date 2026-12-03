@@ -507,8 +507,13 @@ export class LibraryService extends EventEmitter {
     else if (patch.endAction && ['keep', 'mark', 'trash'].includes(patch.endAction)) next.endAction = patch.endAction
     if (typeof patch.absoluteNumbering === 'boolean') next.absoluteNumbering = patch.absoluteNumbering
     if (typeof patch.autoSkipIntro === 'boolean') next.autoSkipIntro = patch.autoSkipIntro
-    if (patch.intro === null) delete next.intro
-    else if (patch.intro) next.intro = makeIntroMarkers(patch.intro.start, patch.intro.end, next.intro?.refDuration ?? this.typicalDuration(showKey))
+    if (patch.intro === null) {
+      delete next.intro
+      delete next.introManual
+    } else if (patch.intro) {
+      next.intro = makeIntroMarkers(patch.intro.start, patch.intro.end, next.intro?.refDuration ?? this.typicalDuration(showKey))
+      next.introManual = true
+    }
     this.writePrefs(showKey, next)
     this.emit('changed')
     return next
@@ -524,7 +529,7 @@ export class LibraryService extends EventEmitter {
 
   /** Intro markers set with the "i" key during playback. */
   setIntroMarkers(showKey: string, start: number, end: number, duration: number | null): ShowPrefs {
-    const next: ShowPrefs = { ...this.readPrefs(showKey), intro: makeIntroMarkers(start, end, duration) }
+    const next: ShowPrefs = { ...this.readPrefs(showKey), intro: makeIntroMarkers(start, end, duration), introManual: true }
     this.writePrefs(showKey, next)
     this.emit('changed')
     return next

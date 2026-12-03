@@ -89,3 +89,15 @@ export function introFromChapters(chapters: Chapter[] | null | undefined, durati
   }
   return null
 }
+
+type Window = { start: number; end: number }
+
+/**
+ * Which intro counts for a file: markers set by hand win when the user set them
+ * (or set them again) themselves; otherwise the chapter, then the sound comparison,
+ * then older markers.
+ */
+export function chooseIntro(o: { manual: Window | null; manualWins: boolean; chapter: Window | null; audio: Window | null }): Window | null {
+  if (o.manual && o.manualWins) return o.manual
+  return o.chapter ?? o.audio ?? o.manual
+}

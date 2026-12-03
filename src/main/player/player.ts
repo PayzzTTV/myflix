@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { AppSettings, EpisodeItem, IntroMarkers, PlayerClosed, PlayerState, PlayTarget, ShowPrefs } from '@shared/types'
-import { formatClock, introFromChapters, introWindow, isInIntro, type Chapter } from './intro'
+import { chooseIntro, formatClock, introFromChapters, introWindow, isInIntro, type Chapter } from './intro'
 import type { LibraryService } from '../library/service'
 import { RESUME_MIN_SECONDS } from '../library/progress'
 import { findMpv, MpvProcess, type MpvEvent } from './mpv'
@@ -484,34 +484,51 @@ export class PlayerController extends EventEmitter {
   private findAudioIntro(c: Current): void {
     const finder = this.introFinder
     if (!finder || !c.showKey || c.season === null || c.episode === null) return
+    const showKey = c.showKey
+    const pathOf = (e: EpisodeItem | null): string | null => e?.files.find((f) => f.present)?.path ?? null
+    const from = { season: c.season, episode: c.episode, episodeEnd: c.episodeEnd }
+    const nextEp = this.library.adjacentEpisode(showKey, from, 1)
+    const next = pathOf(nextEp)
+    const prev = pathOf(this.library.adjacentEpisode(showKey, from, -1))
+    // then the next episode, so its button is ready as soon as it starts
+    const anticipate = (): void => {
+      if (!next || !nextEp || finder.lookup(next) !== undefined) return
+      const after = pathOf(this.library.adjacentEpisode(showKey, { season: nextEp.season, episode: nextEp.episode, episodeEnd: nextEp.episodeEnd }, 1))
+      finder.analyze(next, [c.path, ...(after ? [after] : [])]).catch(() => undefined)
+    }
     const known = finder.lookup(c.path)
     if (known !== undefined) {
       c.audioIntro = known
       this.emitState()
+      anticipate()
       return
     }
-    const from = { season: c.season, episode: c.episode, episodeEnd: c.episodeEnd }
-    const neighbours: string[] = []
-    for (const dir of [1, -1] as const) {
-      const path = this.library.adjacentEpisode(c.showKey, from, dir)?.files.find((f) => f.present)?.path
-      if (path) neighbours.push(path)
-    }
+    const neighbours = [next, prev].filter((p): p is string => !!p)
     if (neighbours.length === 0) return
     finder
       .analyze(c.path, neighbours)
       .then((seg) => {
-        if (this.cur !== c || !seg) return
-        c.audioIntro = seg
-        this.emitState()
+        if (this.cur === c && seg) {
+          c.audioIntro = seg
+          this.emitState()
+        }
+        anticipate()
       })
       .catch(() => undefined) // no sound, unreadable file: the show's markers still work
   }
 
+  /** Intro of the current file: markers set by hand last win, then chapters, sound, older markers. */
   private introWindowNow(): { start: number; end: number } | null {
-    if (this.cur?.chapterIntro) return this.cur.chapterIntro
-    if (this.cur?.audioIntro) return this.cur.audioIntro
+    const c = this.cur
     const m = this.introMarkers()
-    return m ? introWindow(m, this.cur?.duration ?? null) : null
+    const manual = m ? introWindow(m, c?.duration ?? null) : null
+    return chooseIntro({ manual, manualWins: this.showPrefs().introManual === true, chapter: c?.chapterIntro ?? null, audio: c?.audioIntro ?? null })
+  }
+
+  /** Intro found automatically for this file, unless markers set by hand win. */
+  private autoIntro(c: Current): { start: number; end: number } | null {
+    if (this.introMarkers() && this.showPrefs().introManual) return null
+    return c.chapterIntro ?? c.audioIntro
   }
 
   /** Offers (or does) the skip when playback enters the intro. */
@@ -548,23 +565,12 @@ export class PlayerController extends EventEmitter {
     if (this.cur && w && isInIntro(this.cur.position, w)) this.skipIntroTo(w.end, 'Générique passé')
   }
 
-  /** "i": skip the intro, or mark its start then its end the first time. */
+  /** "i": skip the intro, or mark its start then its end; Shift+i: mark it again. */
   private onIntroKey(remark: boolean): void {
     const c = this.cur
     if (!c) return
     const pos = c.position
-    const found = c.chapterIntro ?? c.audioIntro
-    if (found && !remark) {
-      // intro found in the file's chapters or by its sound: nothing to mark
-      if (pos >= Math.max(0, found.start - 5) && pos < found.end) this.skipIntroTo(found.end, 'Générique passé')
-      else this.mpv?.osd(`Générique trouvé automatiquement, de ${formatClock(found.start)} à ${formatClock(found.end)}`, 3000)
-      return
-    }
-    if (!c.showKey) {
-      this.mpv?.osd('Passer le générique marche pour les séries', 2000)
-      return
-    }
-    if (this.introMarkStart !== null) {
+    if (this.introMarkStart !== null && c.showKey) {
       // second press: end of the intro
       try {
         this.library.setIntroMarkers(c.showKey, this.introMarkStart, pos, c.duration)
@@ -581,7 +587,14 @@ export class PlayerController extends EventEmitter {
     const w = this.introWindowNow()
     if (w && !remark) {
       if (pos >= Math.max(0, w.start - 5) && pos < w.end) this.skipIntroTo(w.end, 'Générique passé')
-      else this.mpv?.osd(`Générique repéré de ${formatClock(w.start)} à ${formatClock(w.end)}\nMaj + I pour le repérer à nouveau`, 3000)
+      else {
+        const how = this.autoIntro(c) ? 'trouvé automatiquement' : 'repéré'
+        this.mpv?.osd(`Générique ${how} de ${formatClock(w.start)} à ${formatClock(w.end)}\nMaj + I pour le repérer toi-même`, 3000)
+      }
+      return
+    }
+    if (!c.showKey) {
+      this.mpv?.osd('Passer le générique marche pour les séries', 2000)
       return
     }
     this.introMarkStart = pos

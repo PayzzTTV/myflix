@@ -285,7 +285,7 @@ const END_ACTION_LABEL: Record<EndAction, string> = {
   trash: 'Mettre à la corbeille'
 }
 
-/** Intro markers: set with "i" during playback, editable here, shared by the whole show. */
+/** Intro: found automatically per episode; markers set with "i" (or here) win and are shared by the whole show. */
 function IntroBox({ show, setPrefs }: { show: ShowDetail; setPrefs: (p: ShowPrefsPatch) => void }): React.JSX.Element {
   const intro = show.prefs.intro
   const [start, setStart] = useState('')
@@ -295,13 +295,20 @@ function IntroBox({ show, setPrefs }: { show: ShowDetail; setPrefs: (p: ShowPref
     setEnd(intro ? formatClock(intro.end) : '')
   }, [intro?.start, intro?.end])
 
+  const autoSkip = (
+    <label className="switch">
+      <input type="checkbox" checked={show.prefs.autoSkipIntro === true} onChange={(ev) => setPrefs({ autoSkipIntro: ev.target.checked })} />
+      <span>Le passer automatiquement</span>
+    </label>
+  )
   if (!intro) {
     return (
       <div className="intro-box">
         <h3>Générique</h3>
         <span>
-          Pas encore repéré. Pendant un épisode, appuie sur <kbd>i</kbd> au début du générique, puis sur <kbd>i</kbd> à la fin : Myflix le retient pour toute la série.
+          Myflix le trouve tout seul (chapitres du fichier, ou son commun aux épisodes). S’il se trompe, appuie sur <kbd>i</kbd> au début du générique, puis sur <kbd>i</kbd> à la fin : ton repère vaut pour toute la série.
         </span>
+        {autoSkip}
       </div>
     )
   }
@@ -327,10 +334,7 @@ function IntroBox({ show, setPrefs }: { show: ShowDetail; setPrefs: (p: ShowPref
         à
         <input aria-label="Fin du générique" value={end} aria-invalid={!valid} onChange={(ev) => setEnd(ev.target.value)} onBlur={commit} onKeyDown={onKey} />
       </span>
-      <label className="switch">
-        <input type="checkbox" checked={show.prefs.autoSkipIntro === true} onChange={(ev) => setPrefs({ autoSkipIntro: ev.target.checked })} />
-        <span>Le passer automatiquement</span>
-      </label>
+      {autoSkip}
       <button className="btn btn-quiet btn-small" onClick={() => setPrefs({ intro: null })}>
         Réinitialiser
       </button>
