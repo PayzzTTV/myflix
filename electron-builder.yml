@@ -1,4 +1,5 @@
-# Packaging macOS : Myflix.app + .dmg, une version Apple Silicon (arm64) et une Intel (x64).
+# Packaging : macOS (Myflix.app + .dmg, Apple Silicon arm64 et Intel x64)
+# et Windows (installateur .exe x64).
 # Pas de mise à jour automatique, pas de publication : rien ne part sur le réseau.
 appId: local.myflix.app
 productName: Myflix
@@ -11,7 +12,9 @@ files:
   - package.json
   - '!**/node_modules/better-sqlite3/{deps,src,docs,benchmark}/**'
   - '!**/node_modules/**/*.{md,map,ts,c,cc,h,gyp,gypi,mk}'
-  - '!**/node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*.node'
+# better-sqlite3 ships ready-made binaries for every OS (prebuilds/), loaded at runtime:
+# nothing to recompile, which also lets the Windows installer be built from a Mac.
+npmRebuild: false
 asarUnpack:
   - '**/*.node'
 extraResources:
@@ -30,6 +33,13 @@ mac:
   hardenedRuntime: false
   gatekeeperAssess: false
   artifactName: Myflix-${version}-${arch}.${ext}
+  # (a platform "files" list replaces the general one: repeated in full)
+  files:
+    - out/**/*
+    - package.json
+    - '!**/node_modules/better-sqlite3/{deps,src,docs,benchmark}/**'
+    - '!**/node_modules/**/*.{md,map,ts,c,cc,h,gyp,gypi,mk}'
+    - '!**/node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*.node'
   extendInfo:
     NSDesktopFolderUsageDescription: Myflix lit les vidéos des dossiers que tu ajoutes à ta bibliothèque.
     NSDocumentsFolderUsageDescription: Myflix lit les vidéos des dossiers que tu ajoutes à ta bibliothèque.
@@ -47,3 +57,29 @@ dmg:
       y: 190
       type: link
       path: /Applications
+win:
+  # x64 seulement (PC Intel/AMD). Pas de signature Microsoft : SmartScreen avertit au
+  # premier lancement (« Informations complémentaires » → « Exécuter quand même », voir README).
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon-win.png
+  artifactName: Myflix-${version}-setup-${arch}.${ext}
+  files:
+    - out/**/*
+    - package.json
+    - '!**/node_modules/better-sqlite3/{deps,src,docs,benchmark}/**'
+    - '!**/node_modules/**/*.{md,map,ts,c,cc,h,gyp,gypi,mk}'
+    - '!**/node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,darwin}-*.node'
+    - '!**/node_modules/better-sqlite3/prebuilds/win32-arm64.node'
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Myflix
+  installerLanguages: [fr_FR]
+  language: '1036'
+  # Désinstaller ne supprime ni la bibliothèque ni la progression (%APPDATA%\Myflix).
+  deleteAppDataOnUninstall: false

@@ -321,3 +321,10 @@ export interface TrashState {
   notice: TrashNotice | null
   folders: FolderProposal[]
 }
+
+/** « Nouvelle version disponible » (installed app on macOS only). */
+export interface UpdateStatus {
+  available: boolean
+  /** short id of the newer version */
+  latest: string | null
+}

@@ -18,7 +18,9 @@
     "make-icon": "sh scripts/make-icon.sh",
     "dist": "npm run typecheck && npm test && electron-vite build && electron-builder --mac --arm64 --x64",
     "dist:arm64": "electron-vite build && electron-builder --mac --arm64",
-    "dist:x64": "electron-vite build && electron-builder --mac --x64"
+    "dist:x64": "electron-vite build && electron-builder --mac --x64",
+    "install-app": "zsh scripts/install-app.sh",
+    "dist:win": "electron-vite build && electron-builder --win --x64"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.31",

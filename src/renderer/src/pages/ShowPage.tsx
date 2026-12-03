@@ -7,6 +7,7 @@ import { MatchDialog } from '../components/MatchDialog'
 import { ScrollContext, useApp } from '../lib/app'
 import { useSettings, useTmdbStatus } from '../lib/data'
 import { episodeCode, errorMessage, formatClock, formatDuration, formatSize, pad, parseClock } from '../lib/format'
+import { OS } from '../lib/os'
 
 function EpisodeRow({ ep, playing, dimWatched, thumbs }: { ep: EpisodeItem; playing: boolean; dimWatched: boolean; thumbs: boolean }): React.JSX.Element {
   const { play, toast } = useApp()
@@ -21,7 +22,7 @@ function EpisodeRow({ ep, playing, dimWatched, thumbs }: { ep: EpisodeItem; play
       { id: 'play', label: ep.position > 0 && !ep.watched ? 'Reprendre' : 'Lire', enabled: ep.available },
       { id: 'restart', label: 'Lire depuis le début', enabled: ep.available },
       { id: 'watched', label: ep.watched ? 'Marquer comme non vu' : 'Marquer comme vu', separatorBefore: true },
-      { id: 'reveal', label: 'Afficher dans le Finder', enabled: ep.files.some((f) => f.present) },
+      { id: 'reveal', label: OS.reveal, enabled: ep.files.some((f) => f.present) },
       ...ep.files.map((f, i) => ({
         id: `prefer:${f.id}`,
         label: `Copie ${f.resolution ? `${f.resolution}p` : '?'} · ${formatSize(f.size)}${f.present ? '' : ' (absente)'}`,
@@ -238,7 +239,7 @@ export function ShowPage({ showKey, lib, player }: { showKey: string; lib: Libra
             </label>
             {endAction === 'trash' && (
               <p className="pref-note">
-                Une fois vu jusqu’au bout, l’épisode part dans la Corbeille de macOS, jamais pendant sa lecture.
+                Une fois vu jusqu’au bout, l’épisode part dans {OS.trash}, jamais pendant sa lecture.
                 {settings?.confirmTrash ? ' Myflix te le demande quand tu fermes la fenêtre de lecture.' : ' Sans confirmation : tu peux annuler tant que Myflix est ouvert.'}
               </p>
             )}
@@ -258,7 +259,7 @@ export function ShowPage({ showKey, lib, player }: { showKey: string; lib: Libra
       )}
       {allSeasons.length <= 1 && <h2 className="season-heading">{season === 0 ? 'Épisodes spéciaux' : `Saison ${season ?? 1}`}</h2>}
       <EpisodeList episodes={episodes} playingId={playingId} dimWatched={endAction !== 'keep'} thumbs={!!show.meta} />
-      <p className="hint">Clic droit sur un épisode pour le marquer comme vu, l’afficher dans le Finder ou choisir une autre copie.</p>
+      <p className="hint">Clic droit sur un épisode pour le marquer comme vu, l’afficher {OS.inFileManager} ou choisir une autre copie.</p>
 
       {dialog === 'match' && (
         <MatchDialog kind="tv" itemKey={show.key} query={show.fileTitle} year={show.year} currentId={show.meta?.tmdbId ?? null} onClose={() => setDialog(null)} />

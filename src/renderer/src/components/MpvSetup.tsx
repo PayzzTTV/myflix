@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useMpvStatus } from '../lib/data'
 import { errorMessage } from '../lib/format'
+import { IS_WINDOWS } from '../lib/os'
 
 /** Shown when mpv (the video engine) is missing. Polls until it appears. */
 export function MpvSetup({ onClose }: { onClose: () => void }): React.JSX.Element {
@@ -24,11 +25,19 @@ export function MpvSetup({ onClose }: { onClose: () => void }): React.JSX.Elemen
           <>
             <p>
               Myflix lit tes vidéos avec <strong>mpv</strong>, un lecteur libre qui gère les MKV, le HEVC/x265, la 4K et les sons
-              AC3, E-AC3 et DTS. Il s’installe avec Homebrew.
+              AC3, E-AC3 et DTS. {IS_WINDOWS ? 'Il s’installe avec winget, l’outil d’installation de Windows.' : 'Il s’installe avec Homebrew.'}
             </p>
             <p className="dim">
-              Le bouton ouvre le Terminal et lance <code>brew install mpv</code>. Compte quelques minutes ; cette fenêtre se met à jour toute
-              seule.
+              {IS_WINDOWS ? (
+                <>
+                  Le bouton ouvre une fenêtre de commande et lance <code>winget install shinchiro.mpv</code>.
+                </>
+              ) : (
+                <>
+                  Le bouton ouvre le Terminal et lance <code>brew install mpv</code>.
+                </>
+              )}{' '}
+              Compte quelques minutes ; cette fenêtre se met à jour toute seule. Déjà installé ailleurs ? Choisis-le à la main.
             </p>
             {error && <p className="error">{error}</p>}
           </>
@@ -46,6 +55,19 @@ export function MpvSetup({ onClose }: { onClose: () => void }): React.JSX.Elemen
               }
             >
               {launched ? 'Installation en cours…' : 'Installer mpv'}
+            </button>
+          )}
+          {!status?.found && (
+            <button
+              className="btn"
+              onClick={() =>
+                void window.myflix
+                  .chooseMpv()
+                  .then((st) => st.found && onClose())
+                  .catch((e: unknown) => setError(errorMessage(e)))
+              }
+            >
+              {IS_WINDOWS ? 'Choisir mpv.exe…' : 'Choisir mpv…'}
             </button>
           )}
           <button className="btn" onClick={onClose} autoFocus={!!status?.found}>

@@ -76,9 +76,13 @@ export async function smokePlay(library: LibraryService, player: PlayerControlle
   log('selected aid/sid', await mpv.get('aid'), await mpv.get('sid'), 'audio codec', await mpv.get('audio-codec-name'), 'video codec', await mpv.get('video-codec'))
 
   const duration = (await mpv.get<number>('duration')) ?? 0
+  mpv.send('seek', duration - 30, 'absolute')
+  await wait(1500)
+  log('buttons near the end', player.debugUi)
   mpv.send('seek', duration - 3, 'absolute')
   await wait(2000)
   log('countdown after eof', player.state.countdown)
+  log('buttons after eof', player.debugUi)
   await wait(7000)
   const st = player.state
   log('now playing', st.title, st.subtitle)

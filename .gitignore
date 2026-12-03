@@ -5,3 +5,4 @@ release/
 fixtures-library/
 *.log
 .DS_Store
+.install-build/

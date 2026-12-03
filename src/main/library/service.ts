@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { promises as fs, watch, type FSWatcher } from 'node:fs'
-import { basename, dirname, isAbsolute, normalize, sep } from 'node:path'
+import { basename, dirname, isAbsolute, normalize } from 'node:path'
+import { isStrictlyInside, normalizeFolder, samePath } from '../platform/paths'
 import type {
   AppSettings,
   Correction,
@@ -29,6 +30,7 @@ import { computeNextUp } from './progress'
 import { makeIntroMarkers } from '../player/intro'
 import { readEpisodeMetas, readItemMetas, type MetaItem } from '../tmdb/metadata'
 import { DEFAULT_SETTLE_MS, scanLibraryFolder, type ScannedFile } from './scanner'
+import { osText } from '@shared/os'
 
 interface FolderRow {
   id: number
@@ -103,8 +105,7 @@ function parseJson<T>(s: string, fallback: T): T {
 }
 
 function isInside(child: string, parent: string): boolean {
-  const p = parent.endsWith(sep) ? parent : parent + sep
-  return child.startsWith(p)
+  return isStrictlyInside(child, parent)
 }
 
 function isShowSubFolder(name: string): boolean {
@@ -147,9 +148,7 @@ async function assertReadableDir(path: string): Promise<void> {
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code
     if (code === 'EPERM' || code === 'EACCES') {
-      throw new Error(
-        'macOS bloque l’accès à ce dossier. Autorise Myflix dans Réglages Système › Confidentialité et sécurité › Fichiers et dossiers (ou Accès complet au disque), puis réessaie.'
-      )
+      throw new Error(osText(process.platform).folderBlocked)
     }
     if (code === 'ENOENT') throw new Error("Ce dossier n'existe pas (ou le disque n'est pas branché).")
     throw err
@@ -221,16 +220,16 @@ export class LibraryService extends EventEmitter {
    */
   async addFolder(rawPath: string, opts: { acceptCovered?: boolean } = {}): Promise<LibraryFolder> {
     if (typeof rawPath !== 'string' || !isAbsolute(rawPath)) throw new Error('Chemin de dossier invalide.')
-    const path = normalize(rawPath).replace(/[/\\]+$/, '') || '/'
+    const path = normalizeFolder(rawPath)
     await assertReadableDir(path)
     const existing = this.db.prepare('SELECT * FROM library_folders').all() as FolderRow[]
     for (const f of existing) {
-      if (f.path === path || isInside(path, f.path)) {
+      if (samePath(f.path, path) || isInside(path, f.path)) {
         if (opts.acceptCovered) {
           void this.rescan()
           return this.listFolders().find((x) => x.id === f.id)!
         }
-        throw new Error(f.path === path ? 'Ce dossier est déjà dans la bibliothèque.' : `Ce dossier est déjà inclus dans « ${basename(f.path)} ».`)
+        throw new Error(samePath(f.path, path) ? 'Ce dossier est déjà dans la bibliothèque.' : `Ce dossier est déjà inclus dans « ${basename(f.path)} ».`)
       }
     }
     this.db.transaction(() => {
@@ -240,7 +239,7 @@ export class LibraryService extends EventEmitter {
     })()
     this.restartWatchers()
     void this.rescan()
-    return this.listFolders().find((f) => f.path === path)!
+    return this.listFolders().find((f) => samePath(f.path, path))!
   }
 
   removeFolder(id: number): void {

@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,8 +21,11 @@ import type { DB } from './db'
 import { VIDEO_EXTENSIONS } from './library/parser'
 import { foldersFromPicks, type LibraryService } from './library/service'
 import { findMpv } from './player/mpv'
+import { loadMpvPath, saveMpvPath } from './player/mpvChoice'
 import type { PlayerController } from './player/player'
 import { loadSettings, saveSettings } from './settings'
+import { BUILD_INFO } from './update/buildInfo'
+import { checkUpdate, installCommand, readHeadCommit } from './update/localUpdate'
 
 // Everything coming from the renderer is treated as untrusted input and validated here.
 
@@ -138,6 +141,32 @@ function validateTarget(t: unknown): PlayTarget {
   throw new Error('Lecture invalide.')
 }
 
+// Windows: a .cmd opens in a console window the user sees; winget asks its own questions.
+const INSTALL_SCRIPT_WIN = [
+  '@echo off',
+  'chcp 65001 >nul',
+  'echo Installation de mpv pour Myflix...',
+  'echo.',
+  'where winget >nul 2>nul',
+  'if errorlevel 1 (',
+  '  echo winget est introuvable. Installe « Programme d’installation d’application » depuis le Microsoft Store,',
+  '  echo ou télécharge mpv sur https://mpv.io/installation puis choisis mpv.exe dans Myflix.',
+  '  pause',
+  '  exit /b 1',
+  ')',
+  'winget install --id shinchiro.mpv --exact',
+  'if errorlevel 1 (',
+  '  echo.',
+  '  echo L’installation n’a pas abouti. Tu peux aussi télécharger mpv sur https://mpv.io/installation',
+  '  pause',
+  '  exit /b 1',
+  ')',
+  'echo.',
+  'echo mpv est installé. Tu peux fermer cette fenêtre et revenir dans Myflix.',
+  'pause',
+  ''
+].join('\r\n')
+
 const INSTALL_SCRIPT = `#!/bin/zsh
 echo "Installation de mpv pour Myflix…"
 echo
@@ -248,6 +277,27 @@ export function registerIpc(db: DB, library: LibraryService, player: PlayerContr
     if (tmdbId !== null && !isInt(tmdbId, 1, 100_000_000)) throw new Error('Identifiant TMDB invalide.')
     return tmdb.metadata.setMatch(item, tmdbId)
   })
+  // « Nouvelle version disponible »: only for the app installed from this Mac's source folder.
+  const UPDATE_DISMISSED = 'update-dismissed'
+  const updateInfo = () => {
+    if (!app.isPackaged || process.platform !== 'darwin') return { available: false, latest: null }
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(UPDATE_DISMISSED) as { value: string } | undefined
+    return checkUpdate(BUILD_INFO, row?.value ?? null)
+  }
+  ipcMain.handle(IPC.updateStatus, () => updateInfo())
+  ipcMain.handle(IPC.updateInstall, async () => {
+    if (!updateInfo().available || !BUILD_INFO.sourceDir) throw new Error('Aucune mise à jour à installer.')
+    // A .command file opens in Terminal, visible to the user, without any automation permission.
+    const file = join(tmpdir(), 'myflix-mise-a-jour.command')
+    writeFileSync(file, installCommand(BUILD_INFO.sourceDir))
+    chmodSync(file, 0o755)
+    const err = await shell.openPath(file)
+    if (err) throw new Error(err)
+  })
+  ipcMain.handle(IPC.updateDismiss, () => {
+    const head = BUILD_INFO.sourceDir ? readHeadCommit(BUILD_INFO.sourceDir) : null
+    if (head) db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(UPDATE_DISMISSED, head)
+  })
   ipcMain.handle(IPC.openExternal, (_e, url: unknown) => {
     if (typeof url !== 'string' || !EXTERNAL_WHITELIST.test(url)) throw new Error('Lien non autorisé.')
     return shell.openExternal(url)
@@ -257,17 +307,38 @@ export function registerIpc(db: DB, library: LibraryService, player: PlayerContr
     return endActions.answerFolder(id, trash)
   })
   ipcMain.handle(IPC.playerState, () => player.state)
-  ipcMain.handle(IPC.mpvStatus, () => {
-    const path = findMpv()
+  const mpvStatus = () => {
+    const path = findMpv(loadMpvPath(db))
     return { found: !!path, path }
-  })
+  }
+  ipcMain.handle(IPC.mpvStatus, () => mpvStatus())
   ipcMain.handle(IPC.mpvInstall, async () => {
-    // A .command file opens in Terminal, visible to the user, without any automation permission.
-    const file = join(tmpdir(), 'myflix-installer-mpv.command')
-    writeFileSync(file, INSTALL_SCRIPT)
-    chmodSync(file, 0o755)
+    let file: string
+    if (process.platform === 'win32') {
+      file = join(tmpdir(), 'myflix-installer-mpv.cmd')
+      writeFileSync(file, INSTALL_SCRIPT_WIN)
+    } else {
+      // A .command file opens in Terminal, visible to the user, without any automation permission.
+      file = join(tmpdir(), 'myflix-installer-mpv.command')
+      writeFileSync(file, INSTALL_SCRIPT)
+      chmodSync(file, 0o755)
+    }
     const err = await shell.openPath(file)
     if (err) throw new Error(err)
+  })
+  ipcMain.handle(IPC.mpvChoose, async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Où est mpv ?',
+      buttonLabel: 'Choisir',
+      properties: ['openFile', 'treatPackageAsDirectory'],
+      ...(process.platform === 'win32' ? { filters: [{ name: 'mpv', extensions: ['exe'] }] } : {})
+    }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    const picked = res.filePaths[0]
+    if (res.canceled || !picked) return mpvStatus()
+    saveMpvPath(db, picked)
+    return mpvStatus()
   })
   ipcMain.handle(IPC.contextMenu, (e, items: unknown) => {
     if (!Array.isArray(items) || items.length > 30) throw new Error('Menu invalide.')

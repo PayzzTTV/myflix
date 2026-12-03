@@ -2,8 +2,9 @@ import { promises as fs } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 
-// Moving files to the system Trash and putting them back.
-// macOS-specific details live here only (Windows: milestone 7).
+// Moving files to the system Trash (macOS) or Recycle Bin (Windows) and putting them back.
+// On Windows the Recycle Bin renames what it holds, so putting an item back is left
+// to the Explorer (« Restaurer »); everything OS-specific lives here.
 
 export interface TrashedItem {
   original: string
@@ -41,8 +42,15 @@ const electronTrash: TrashFn = async (p) => {
  * If an item with the same name was already in the Trash, macOS renames ours:
  * then `trashPath` is null and putting it back is left to the Finder.
  */
-export async function moveToTrash(path: string, opts: { trash?: TrashFn; trashDir?: string } = {}): Promise<TrashedItem> {
+export async function moveToTrash(
+  path: string,
+  opts: { trash?: TrashFn; trashDir?: string; platform?: string } = {}
+): Promise<TrashedItem> {
   const st = await fs.lstat(path)
+  if ((opts.platform ?? process.platform) === 'win32') {
+    await (opts.trash ?? electronTrash)(path)
+    return { original: path, trashPath: null, isDir: st.isDirectory() }
+  }
   const candidate = join(opts.trashDir ?? trashDirFor(path), basename(path))
   const collision = await exists(candidate)
   await (opts.trash ?? electronTrash)(path)
@@ -54,7 +62,7 @@ export async function moveToTrash(path: string, opts: { trash?: TrashFn; trashDi
   return { original: path, trashPath, isDir: st.isDirectory() }
 }
 
-/** 'restored', or 'manual' when the user has to use "Remettre en place" in the Finder. */
+/** 'restored', or 'manual' when the user has to put it back from the Trash ("Remettre en place" / "Restaurer"). */
 export async function restoreFromTrash(item: TrashedItem): Promise<'restored' | 'manual'> {
   if (!item.trashPath) return 'manual'
   if (await exists(item.original)) throw new Error('Un élément du même nom est déjà revenu à cet endroit.')
@@ -70,8 +78,13 @@ export async function restoreFromTrash(item: TrashedItem): Promise<'restored' | 
   }
 }
 
-/** Opens the Finder on the item in the Trash (or on the Trash itself). */
+/** Opens the Finder on the item in the Trash (or on the Trash / Recycle Bin itself). */
 export async function revealInTrash(item: TrashedItem): Promise<void> {
+  if (process.platform === 'win32') {
+    const { spawn } = await import('node:child_process')
+    spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).unref()
+    return
+  }
   const { shell } = await import('electron')
   if (item.trashPath && (await exists(item.trashPath))) shell.showItemInFolder(item.trashPath)
   else await shell.openPath(trashDirFor(item.original))

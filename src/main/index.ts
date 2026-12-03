@@ -7,6 +7,7 @@ import { registerIpc } from './ipc'
 import { LibraryService } from './library/service'
 import { PlayerController } from './player/player'
 import { loadSettings, saveSettings } from './settings'
+import { loadMpvPath } from './player/mpvChoice'
 import { EndActions } from './library/endActions'
 import { annexOnlyContent, leftoverFolder } from './library/cleanup'
 import { moveToTrash, restoreFromTrash, revealInTrash } from './platform/trash'
@@ -15,6 +16,7 @@ import { ImageCache } from './tmdb/images'
 import { loadTmdbKey } from './tmdb/key'
 import { dbMetaStore, dbResponseCache, MetadataService, readItemMetas } from './tmdb/metadata'
 import { applyDevUserData, fakeTmdb, runDevHooks } from './devHooks'
+import { osText } from '@shared/os'
 
 app.setName('Myflix')
 // Local artwork cache served to the UI (a protocol handler, not a network port).
@@ -41,9 +43,11 @@ function createWindow(): BrowserWindow {
     minHeight: 600,
     show: false,
     title: 'Myflix',
-    backgroundColor: '#0b0b0f',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 18, y: 18 },
+    backgroundColor: '#14110f',
+    // macOS: traffic lights over the top bar. Windows: native buttons drawn over it.
+    ...(process.platform === 'win32'
+      ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: '#14110f', symbolColor: '#f2ece3', height: 60 } }
+      : { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 18, y: 18 } }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -79,7 +83,7 @@ async function confirmTrash(labels: string[]): Promise<{ accepted: boolean; keep
     message: many ? `Mettre ces ${labels.length} épisodes vus à la corbeille ?` : `Mettre « ${labels[0]} » à la corbeille ?`,
     detail:
       (many ? labels.map((l) => `• ${l}`).join('\n') + '\n\n' : '') +
-      'Tu l’as regardé jusqu’au bout. Le fichier va dans la Corbeille de macOS : rien n’est supprimé définitivement, et tu peux l’annuler tant que Myflix est ouvert.',
+      `Tu l’as regardé jusqu’au bout. Le fichier va dans ${osText(process.platform).trash} : rien n’est supprimé définitivement, et tu peux l’annuler tant que Myflix est ouvert.`,
     buttons: ['Mettre à la corbeille', 'Garder'],
     defaultId: 0,
     cancelId: 1,
@@ -95,6 +99,11 @@ async function confirmTrash(labels: string[]): Promise<{ accepted: boolean; keep
 }
 
 function buildMenu(): void {
+  if (process.platform === 'win32') {
+    // Windows: the top bar replaces the menu bar; undoing a trash move stays in the trash tray.
+    Menu.setApplicationMenu(null)
+    return
+  }
   const template: Electron.MenuItemConstructorOptions[] = [
     {
       label: 'Myflix',
@@ -149,7 +158,7 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.themeSource = 'dark'
     db = openDatabase(join(app.getPath('userData'), 'myflix.db'))
     const database = db
-    app.setAboutPanelOptions({
+    if (process.platform === 'darwin') app.setAboutPanelOptions({
       applicationName: 'Myflix',
       credits:
         'Affiches, résumés et titres : TMDB (themoviedb.org).\nCe produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.'
@@ -158,7 +167,7 @@ if (!app.requestSingleInstanceLock()) {
     library.on('changed', () => broadcast(EVENTS.libraryChanged))
     library.on('status', (s) => broadcast(EVENTS.scanStatus, s))
     const lib = library
-    player = new PlayerController(lib, () => loadSettings(database), resourcePath('mpv', 'input.conf'))
+    player = new PlayerController(lib, () => loadSettings(database), resourcePath('mpv', 'input.conf'), () => loadMpvPath(database))
     player.on('state', (st) => broadcast(EVENTS.playerState, st))
     const pl = player
     endActions = new EndActions({

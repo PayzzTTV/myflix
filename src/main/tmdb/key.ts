@@ -18,7 +18,7 @@ export function loadTmdbKey(db: DB): string | null {
 
 export function saveTmdbKey(db: DB, key: string): void {
   if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error('Le trousseau macOS n’est pas disponible : la clé ne peut pas être enregistrée de façon sûre.')
+    throw new Error('Le chiffrement du système n’est pas disponible : la clé ne peut pas être enregistrée de façon sûre.')
   }
   const value = safeStorage.encryptString(key).toString('base64')
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(SETTING, value)

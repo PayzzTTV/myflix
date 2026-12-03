@@ -3,6 +3,7 @@ import type { LibrarySnapshot, ReviewItem, ReviewReason } from '@shared/types'
 import { FixForm, type FixTarget } from '../components/FixForm'
 import { useApp } from '../lib/app'
 import { episodeCode } from '../lib/format'
+import { IS_WINDOWS } from '../lib/os'
 
 const REASONS: Record<ReviewReason, string> = {
   'no-title': 'Aucun nom de série trouvé',
@@ -90,7 +91,7 @@ export function ReviewPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element
                 C’est correct
               </button>
               <button className="btn btn-quiet" data-nav-item onClick={() => void window.myflix.revealFile(r.fileId)}>
-                Finder
+                {IS_WINDOWS ? 'Explorateur' : 'Finder'}
               </button>
             </div>
           </li>

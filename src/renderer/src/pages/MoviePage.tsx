@@ -6,6 +6,7 @@ import { MatchDialog } from '../components/MatchDialog'
 import { useTmdbStatus } from '../lib/data'
 import { useApp } from '../lib/app'
 import { formatClock, formatDuration, formatSize } from '../lib/format'
+import { OS } from '../lib/os'
 
 export function MoviePage({ movieKey, lib }: { movieKey: string; lib: LibrarySnapshot }): React.JSX.Element {
   const { play, navigate } = useApp()
@@ -90,7 +91,7 @@ export function MoviePage({ movieKey, lib }: { movieKey: string; lib: LibrarySna
           {file && (
             <p className="file-line">
               <button className="link" onClick={() => void window.myflix.revealFile(file.id)}>
-                Afficher dans le Finder
+                {OS.reveal}
               </button>
               <span className="dim">
                 {file.resolution ? `${file.resolution}p, ` : ''}

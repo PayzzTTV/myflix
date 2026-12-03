@@ -1,15 +1,41 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { existsSync, unlinkSync } from 'node:fs'
+import { existsSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import net from 'node:net'
+import { join } from 'node:path'
+import { mpvCandidates } from '../platform/mpvLocate'
 
-const CANDIDATES = ['/opt/homebrew/bin/mpv', '/usr/local/bin/mpv']
+const isFile = (p: string): boolean => {
+  try {
+    return statSync(p).isFile()
+  } catch {
+    return false
+  }
+}
 
-/** Finds the mpv binary (Homebrew on Apple Silicon or Intel). */
-export function findMpv(): string | null {
+/** winget "portable" installs land in a versioned folder: …\WinGet\Packages\shinchiro.mpv_<id>\mpv.exe */
+function wingetPackages(): string[] {
+  const local = process.env.LOCALAPPDATA
+  if (process.platform !== 'win32' || !local) return []
+  const dir = join(local, 'Microsoft', 'WinGet', 'Packages')
+  try {
+    return readdirSync(dir)
+      .filter((n) => /mpv/i.test(n))
+      .map((n) => join(dir, n, 'mpv.exe'))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Finds the mpv binary: the one the user picked, else a usual install location
+ * (Homebrew on macOS; winget, Scoop, Chocolatey, Program Files or PATH on Windows).
+ */
+export function findMpv(chosen?: string | null): string | null {
   const env = process.env.MYFLIX_MPV_PATH
-  if (env && existsSync(env)) return env
-  return CANDIDATES.find((p) => existsSync(p)) ?? null
+  if (env && !process.env.MYFLIX_PACKAGED && isFile(env)) return env
+  if (chosen && isFile(chosen)) return chosen
+  return [...mpvCandidates(process.platform, process.env), ...wingetPackages()].find(isFile) ?? null
 }
 
 export interface MpvEvent {
@@ -42,11 +68,11 @@ export class MpvProcess extends EventEmitter {
   }
 
   static async start(mpvPath: string, args: string[], socketPath: string): Promise<MpvProcess> {
-    if (existsSync(socketPath)) unlinkSync(socketPath)
-    const proc = spawn(mpvPath, [`--input-ipc-server=${socketPath}`, ...args], {
-      stdio: 'ignore',
-      env: { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}` }
-    })
+    // A stale Unix socket from a crash would block mpv; Windows named pipes vanish on their own.
+    if (process.platform !== 'win32' && existsSync(socketPath)) unlinkSync(socketPath)
+    const env =
+      process.platform === 'darwin' ? { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}` } : process.env
+    const proc = spawn(mpvPath, [`--input-ipc-server=${socketPath}`, ...args], { stdio: 'ignore', env, windowsHide: false })
     const mpv = new MpvProcess(proc, socketPath)
     await mpv.connect()
     return mpv

@@ -1,10 +1,12 @@
 # Myflix
 
-Myflix est un « Netflix » local pour les séries et les films rangés sur ton Mac. Il range tes fichiers par série, saison et épisode, retient où tu t'es arrêté et lance la lecture dans [mpv](https://mpv.io).
+Myflix est un « Netflix » local pour les séries et les films rangés sur ton Mac (ou ton PC Windows). Il range tes fichiers par série, saison et épisode, retient où tu t'es arrêté et lance la lecture dans [mpv](https://mpv.io).
 
 - **Tout reste sur ton Mac.** Il n'y a ni serveur, ni port réseau, ni compte, ni statistiques d'usage. La seule connexion possible est vers TMDB, pour les affiches et les résumés, et seulement si tu y mets une clé.
 - **Tes fichiers ne bougent pas.** Myflix ne renomme, ne déplace et ne modifie jamais tes vidéos. La seule exception est l'option « mettre à la corbeille » des épisodes terminés : tu l'actives toi-même, et elle peut être annulée.
 - **Usage personnel.** Myflix sert à regarder tes propres médias, stockés légalement sur ton Mac.
+
+**Pour installer Myflix pas à pas, suis le [tuto d'installation](INSTALLATION.md).**
 
 ---
 
@@ -27,7 +29,21 @@ Pour savoir lequel tu as : menu  → **À propos de ce Mac**, puis regarde la li
 2. Glisse **Myflix** sur le dossier **Applications**.
 3. Éjecte le disque « Myflix » dans le Finder.
 
-### Installer mpv (le lecteur vidéo)
+### Sur un PC Windows
+
+1. Lance `Myflix-x.y.z-setup-x64.exe`.
+2. Windows affiche « Windows a protégé votre ordinateur » parce que Myflix n'est pas signé par un éditeur payant. Clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+3. Suis l'installation. Un raccourci Myflix est créé sur le Bureau et dans le menu Démarrer.
+
+Pour installer mpv sur Windows, le plus simple est d'ouvrir Myflix et de cliquer sur **Installer mpv** : une fenêtre de commande lance `winget install shinchiro.mpv`. Tu peux aussi le faire toi-même dans PowerShell :
+
+```powershell
+winget install --id shinchiro.mpv --exact
+```
+
+Si mpv est déjà installé ailleurs (Scoop, Chocolatey, dossier téléchargé depuis [mpv.io](https://mpv.io/installation)), clique sur **Choisir mpv.exe…** et montre-le à Myflix.
+
+### Installer mpv sur Mac (le lecteur vidéo)
 
 Myflix utilise mpv pour lire les vidéos, et mpv s'installe avec [Homebrew](https://brew.sh).
 
@@ -130,7 +146,9 @@ Si Myflix s'est trompé de série ou de film, ouvre sa fiche, puis **Plus… →
 | `Maj` + `i` | Marquer la fin du générique |
 | `q` | Fermer le lecteur |
 
-Ces raccourcis ne concernent que les fenêtres mpv ouvertes par Myflix. Ta configuration mpv personnelle n'est pas modifiée.
+Des boutons apparaissent aussi sur la vidéo : **Passer le générique** pendant le générique d'une série, et **Épisode suivant** dans les dernières secondes d'un épisode puis à la fin, avec un compte à rebours. Tu peux cliquer dessus ou utiliser les touches.
+
+Ces raccourcis et ces boutons ne concernent que les fenêtres mpv ouvertes par Myflix. Ta configuration mpv personnelle n'est pas modifiée.
 
 ### Épisodes terminés
 
@@ -147,10 +165,21 @@ L'option corbeille déplace le fichier dans la **Corbeille de macOS**, jamais ai
 La bibliothèque (progression, réglages, cache des affiches) est rangée ici :
 
 ```
-~/Library/Application Support/Myflix/
+~/Library/Application Support/Myflix/      (Mac)
+%APPDATA%\Myflix\                           (Windows)
 ```
 
-Supprimer ce dossier remet Myflix à zéro, sans toucher à tes vidéos. La clé TMDB, elle, est dans le Trousseau, sous le nom « Myflix Safe Storage ».
+Supprimer ce dossier remet Myflix à zéro, sans toucher à tes vidéos. Sur Mac, la clé TMDB est dans le Trousseau, sous le nom « Myflix Safe Storage » ; sur Windows, elle est chiffrée avec ton compte Windows.
+
+### Mettre Myflix à jour (Mac)
+
+Myflix ne se met jamais à jour tout seul par Internet. Quand le code de ton dossier `myflix` contient une nouvelle version, Myflix l'affiche en bas à droite : **Nouvelle version de Myflix → Mettre à jour**. Le Terminal s'ouvre, reconstruit l'app, la remplace dans Applications et la relance. Ta bibliothèque et ta progression sont gardées.
+
+Tu peux faire la même chose à la main, depuis le dossier du projet :
+
+```bash
+npm run install-app
+```
 
 ---
 
@@ -199,6 +228,12 @@ Un fichier encore en cours de téléchargement (modifié il y a moins d'une minu
 - Ouvre **Réglages → Affiches et résumés** : l'état et l'éventuelle erreur (clé refusée, hors ligne…) y sont affichés.
 - Le bouton **Mettre à jour les informations** de cette section relance la recherche.
 
+**Windows : « Windows a protégé votre ordinateur »**
+Clique sur **Informations complémentaires**, puis **Exécuter quand même**. Ce message n'apparaît qu'au premier lancement de chaque nouvelle version.
+
+**Windows : mpv est installé mais Myflix ne le trouve pas**
+Ouvre **Réglages → Lecteur vidéo** (ou la fenêtre « Il manque le lecteur vidéo ») et choisis **mpv.exe** à la main. Après une installation avec winget, relancer Myflix suffit souvent.
+
 **Le disque externe est débranché**
 Les séries et films de ce disque restent dans la bibliothèque, marqués « Disque non connecté ». Ils se relancent dès que le disque est rebranché, et ta progression n'est pas perdue.
 
@@ -224,6 +259,18 @@ Pour construire les `.dmg` (arm64 et x64) dans `release/<version>/` :
 
 ```bash
 npm run dist
+```
+
+Pour construire l'installateur Windows (x64), depuis un Mac ou un PC :
+
+```bash
+npm run dist:win
+```
+
+Pour reconstruire et remplacer l'app installée sur ce Mac :
+
+```bash
+npm run install-app
 ```
 
 L'icône se régénère depuis `build/icon.svg` :

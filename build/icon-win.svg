@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Myflix — dark "screening room" tile, projector-amber M lit by a soft beam.
+       Follows the Windows: full-bleed tile (no macOS grid margin). -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a221d"/>
+      <stop offset="1" stop-color="#110e0c"/>
+    </linearGradient>
+    <radialGradient id="beam" cx="512" cy="140" r="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f0a93b" stop-opacity="0.34"/>
+      <stop offset="0.55" stop-color="#f0a93b" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#f0a93b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="m" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc766"/>
+      <stop offset="1" stop-color="#e8952a"/>
+    </linearGradient>
+    <clipPath id="clip"><rect x="16" y="16" width="992" height="992" rx="200"/></clipPath>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <g>
+    <rect x="16" y="16" width="992" height="992" rx="200" fill="url(#tile)"/>
+  </g>
+  <g clip-path="url(#clip)">
+    <!-- projector beam falling from the top edge -->
+    <path d="M452 16 L572 16 L960 1008 L64 1008 Z" fill="url(#beam)"/>
+    <!-- the M: two condensed uprights and a deep V, drawn as geometry so it never depends on a font -->
+    <path fill="url(#m)" d="
+      M268 760 L268 282 L372 282 L512 522 L652 282 L756 282 L756 760
+      L654 760 L654 468 L548 648 L476 648 L370 468 L370 760 Z"/>
+    <!-- thin floor line: the edge of the screen -->
+    <rect x="268" y="812" width="488" height="14" rx="7" fill="#f0a93b" opacity="0.55"/>
+  </g>
+  <!-- hairline rim so the tile reads on dark docks -->
+  <rect x="16.5" y="16.5" width="991" height="991" rx="199.5" fill="none" stroke="#ffffff" stroke-opacity="0.07"/>
+</svg>

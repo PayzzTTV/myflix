@@ -14,7 +14,8 @@ import type {
   ShowPrefsPatch,
   TrashState,
   MetaCandidate,
-  TmdbStatus
+  TmdbStatus,
+  UpdateStatus
 } from './types'
 
 /** IPC channel names (renderer -> main, invoke/handle). */
@@ -37,6 +38,7 @@ export const IPC = {
   playerState: 'player:state',
   mpvStatus: 'mpv:status',
   mpvInstall: 'mpv:install',
+  mpvChoose: 'mpv:choose',
   contextMenu: 'ui:context-menu',
   skipIntro: 'player:skip-intro',
   trashState: 'trash:state',
@@ -49,7 +51,10 @@ export const IPC = {
   tmdbRefresh: 'tmdb:refresh',
   tmdbSearch: 'tmdb:search',
   tmdbSetMatch: 'tmdb:set-match',
-  openExternal: 'ui:open-external'
+  openExternal: 'ui:open-external',
+  updateStatus: 'update:status',
+  updateInstall: 'update:install',
+  updateDismiss: 'update:dismiss'
 } as const
 
 /** Events pushed from main to the renderer. */
@@ -90,8 +95,12 @@ export interface MyflixApi {
   stop(): Promise<void>
   getPlayerState(): Promise<PlayerState>
   getMpvStatus(): Promise<MpvStatus>
-  /** Opens Terminal with `brew install mpv`. */
+  /** Opens a terminal that installs mpv (Homebrew on macOS, winget on Windows). */
   installMpv(): Promise<void>
+  /** File picker to point Myflix at an mpv installed somewhere unusual. */
+  chooseMpv(): Promise<MpvStatus>
+  /** 'darwin' or 'win32': for the few words that differ (Finder / Explorateur…). */
+  platform: string
   /** Native context menu; resolves to the chosen item id or null. */
   contextMenu(items: ContextMenuItem[]): Promise<string | null>
   /** Same as the "i" key in mpv: skips the intro when inside it. */
@@ -114,6 +123,12 @@ export interface MyflixApi {
   setTmdbMatch(itemKey: string, tmdbId: number | null | 'auto'): Promise<void>
   /** Opens a whitelisted https page (TMDB) in the browser. */
   openExternal(url: string): Promise<void>
+  /** A newer version of Myflix is ready in its source folder (installed app only). */
+  getUpdateStatus(): Promise<UpdateStatus>
+  /** Opens Terminal and runs scripts/install-app.sh (rebuild, replace, relaunch). */
+  installUpdate(): Promise<void>
+  /** « Plus tard »: don't offer this version again. */
+  dismissUpdate(): Promise<void>
   onTmdbStatus(cb: (s: TmdbStatus) => void): () => void
   onPlayerState(cb: (s: PlayerState) => void): () => void
   onPlayerClosed(cb: (c: PlayerClosed) => void): () => void

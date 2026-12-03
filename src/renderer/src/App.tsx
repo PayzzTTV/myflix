@@ -3,6 +3,7 @@ import type { PlayTarget } from '@shared/types'
 import { MpvSetup } from './components/MpvSetup'
 import { PlayerBar } from './components/PlayerBar'
 import { TrashTray } from './components/TrashTray'
+import { UpdateNotice } from './components/UpdateNotice'
 import { AppContext, ScrollContext, type AppApi, type Route } from './lib/app'
 import { usePlayerState, useLibrary, useScanStatus, useTrashState } from './lib/data'
 import { errorMessage, isMpvMissing } from './lib/format'
@@ -232,6 +233,7 @@ export default function App(): React.JSX.Element {
         </main>
         {player && <PlayerBar state={player} />}
         <TrashTray state={trash} raised={!!player?.active} />
+        <UpdateNotice />
         {toastMsg && (
           <div className="toast" role="status">
             {toastMsg}

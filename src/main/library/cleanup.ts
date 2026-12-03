@@ -1,9 +1,10 @@
 import { promises as fs } from 'node:fs'
-import { dirname, extname, join, relative, sep } from 'node:path'
+import { dirname, extname, join, relative } from 'node:path'
+import { isStrictlyInside } from '../platform/paths'
 
 /** Files that come with a download but are useless once the video is gone. */
 const ANNEX_EXTENSIONS = new Set([
-  'nfo', 'srt', 'ass', 'ssa', 'sub', 'idx', 'vtt', 'sup', 'smi',
+  'nfo', 'ini', 'srt', 'ass', 'ssa', 'sub', 'idx', 'vtt', 'sup', 'smi',
   'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp',
   'txt', 'url', 'sfv', 'md5', 'sha1', 'nzb', 'torrent', 'db', 'xml', 'htm', 'html'
 ])
@@ -50,10 +51,9 @@ export async function annexOnlyContent(dir: string): Promise<string[] | null> {
  * folder strictly inside the library root that holds nothing but annex files.
  */
 export async function leftoverFolder(removedPath: string, libraryRoot: string): Promise<{ path: string; leftovers: string[] } | null> {
-  const root = libraryRoot.endsWith(sep) ? libraryRoot.slice(0, -1) : libraryRoot
   let dir = dirname(removedPath)
   let best: { path: string; leftovers: string[] } | null = null
-  while (dir !== root && dir.startsWith(root + sep)) {
+  while (isStrictlyInside(dir, libraryRoot)) {
     const left = await annexOnlyContent(dir)
     if (!left) break
     best = { path: dir, leftovers: left }

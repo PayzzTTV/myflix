@@ -1,11 +1,12 @@
 import { EventEmitter } from 'node:events'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { AppSettings, EpisodeItem, IntroMarkers, PlayerClosed, PlayerState, PlayTarget, ShowPrefs } from '@shared/types'
 import { formatClock, introWindow, isInIntro } from './intro'
 import type { LibraryService } from '../library/service'
 import { RESUME_MIN_SECONDS } from '../library/progress'
 import { findMpv, MpvProcess, type MpvEvent } from './mpv'
+import { mpvIpcPath } from '../platform/mpvLocate'
 import { chooseTracks, trackLang, type Track } from './tracks'
 
 /** Played share of a file after which it counts as watched. */
@@ -40,6 +41,84 @@ interface Current extends Playable {
   /** intro already skipped (or offered) for this file: never twice */
   introSkipped: boolean
   introOffered: boolean
+  /** in the last seconds of an episode (the "Épisode suivant" button shows) */
+  nearEnd: boolean
+  /** next episode, looked up once when nearing the end (null: none) */
+  upNext?: EpisodeItem | null
+}
+
+/** What the on-video buttons (resources/mpv/myflix_ui.lua) show. */
+interface UiCard {
+  kind: 'countdown' | 'still' | 'next'
+  label: string
+  title: string
+  seconds?: number
+  total?: number
+}
+
+export interface UiState {
+  skip: boolean
+  card: UiCard | null
+}
+
+export interface UiInput {
+  finished: boolean
+  nearEnd: boolean
+  upNext: EpisodeItem | null | undefined
+  pendingNext: EpisodeItem | null
+  askingStillThere: boolean
+  countdown: number | null
+  countdownTotal: number
+  introCanSkip: boolean
+}
+
+export function episodeLabel(e: EpisodeItem): string {
+  return `S${pad(e.season)} · E${pad(e.episode)}${e.title ? ` — ${e.title}` : ''}`
+}
+
+/** What the on-video buttons show for a given player situation (null: nothing playing). */
+export function uiStateFor(i: UiInput | null): UiState {
+  if (!i) return { skip: false, card: null }
+  let card: UiCard | null = null
+  if (i.pendingNext) {
+    const title = episodeLabel(i.pendingNext)
+    if (i.askingStillThere) card = { kind: 'still', label: 'Tu es toujours là ?', title }
+    else if (i.countdown !== null) card = { kind: 'countdown', label: 'Épisode suivant', title, seconds: i.countdown, total: i.countdownTotal }
+    else if (i.finished) card = { kind: 'next', label: 'Épisode suivant', title }
+  } else if (i.nearEnd && !i.finished && i.upNext) {
+    card = { kind: 'next', label: 'Épisode suivant', title: episodeLabel(i.upNext) }
+  }
+  return { skip: i.introCanSkip && !card, card }
+}
+
+/** The "Épisode suivant" button appears this long before the end of an episode. */
+const NEAR_END_SECONDS = 40
+
+/** mpv's built-in controls, in Myflix colours (only for the windows Myflix opens). */
+function oscOptions(): string {
+  const o: Record<string, string> = {
+    layout: 'bottombar',
+    seekbarstyle: 'bar',
+    seekrangestyle: 'inverted',
+    hidetimeout: '1200',
+    fadeduration: '180',
+    deadzonesize: '0.6',
+    boxalpha: '60',
+    title: '${media-title}',
+    chapter_fmt: 'Chapitre : %s',
+    background_color: '#14110F',
+    timecode_color: '#F0A93B',
+    time_pos_color: '#F0A93B',
+    title_color: '#F2ECE3',
+    buttons_color: '#F2ECE3',
+    small_buttonsL_color: '#F2ECE3',
+    small_buttonsR_color: '#F2ECE3',
+    top_buttons_color: '#F2ECE3',
+    held_element_color: '#F0A93B'
+  }
+  return Object.entries(o)
+    .map(([k, v]) => `osc-${k}=${v}`)
+    .join(',')
 }
 
 /** A file mpv no longer has open (replaced by another one, or mpv closed). */
@@ -77,11 +156,15 @@ export class PlayerController extends EventEmitter {
   /** start of the intro, while the user is marking it with "i" */
   private introMarkStart: number | null = null
   private introCanSkip = false
+  private countdownTotal = 0
+  /** last state sent to the on-video buttons (avoids resending the same) */
+  private uiSent = ''
 
   constructor(
     private readonly library: LibraryService,
     private readonly getSettings: () => AppSettings,
-    private readonly inputConfPath: string
+    private readonly inputConfPath: string,
+    private readonly chosenMpv: () => string | null = () => null
   ) {
     super()
   }
@@ -121,6 +204,31 @@ export class PlayerController extends EventEmitter {
 
   private emitState(): void {
     this.emit('state', this.state)
+    this.pushUi()
+  }
+
+  /** Tells the on-video buttons what to show. */
+  private pushUi(): void {
+    const mpv = this.mpv
+    if (!mpv?.alive) return
+    const c = this.cur
+    const json = JSON.stringify(
+      uiStateFor(
+        c && {
+          finished: c.finished,
+          nearEnd: c.nearEnd,
+          upNext: c.upNext,
+          pendingNext: this.pendingNext,
+          askingStillThere: this.askingStillThere,
+          countdown: this.countdown,
+          countdownTotal: this.countdownTotal,
+          introCanSkip: this.introCanSkip
+        }
+      )
+    )
+    if (json === this.uiSent) return
+    this.uiSent = json
+    mpv.command('script-message-to', 'myflix_ui', 'state', json).catch(() => undefined)
   }
 
   // -------------------------------------------------------------------------
@@ -130,7 +238,8 @@ export class PlayerController extends EventEmitter {
   async play(target: PlayTarget, opts: { fromStart?: boolean } = {}): Promise<void> {
     const item = this.resolve(target)
     this.streak = 0
-    await this.load(item, opts.fromStart ? 0 : item.resumeAt)
+    // Started from Myflix: bring the mpv window to the front, even if it was already open.
+    await this.load(item, opts.fromStart ? 0 : item.resumeAt, { focus: true })
   }
 
   stop(): void {
@@ -140,6 +249,11 @@ export class PlayerController extends EventEmitter {
   /** Dev/test helper: raw access to the running mpv. */
   get debugMpv(): MpvProcess | null {
     return this.mpv
+  }
+
+  /** dev only: last state sent to the on-video buttons */
+  get debugUi(): string {
+    return this.uiSent
   }
 
   get debugTracks(): Track[] {
@@ -193,7 +307,7 @@ export class PlayerController extends EventEmitter {
   private async ensureMpv(): Promise<MpvProcess> {
     if (this.mpv?.alive) return this.mpv
     if (this.starting) return this.starting
-    const path = findMpv()
+    const path = findMpv(this.chosenMpv())
     if (!path) throw new MpvMissingError()
     const args = [
       '--no-config',
@@ -203,6 +317,14 @@ export class PlayerController extends EventEmitter {
       '--hwdec=auto-safe',
       '--ytdl=no',
       `--input-conf=${this.inputConfPath}`,
+      `--script=${join(dirname(this.inputConfPath), 'myflix_ui.lua')}`,
+      `--script-opts=${oscOptions()},myflix_ui-font=${process.platform === 'win32' ? 'Segoe UI' : 'Avenir Next'}`,
+      `--osd-font=${process.platform === 'win32' ? 'Segoe UI' : 'Avenir Next'}`,
+      '--osd-color=#F2ECE3',
+      '--osd-border-color=#C0000000',
+      '--osd-border-size=2',
+      '--osd-bar-align-y=0.85',
+      '--title=${media-title} — Myflix',
       '--sub-auto=fuzzy',
       '--sub-file-paths=Subs:subs:Sous-titres:sous-titres:Subtitles:subtitles',
       '--osd-font-size=40',
@@ -212,7 +334,8 @@ export class PlayerController extends EventEmitter {
       // dev only: e.g. "--vo=null --ao=null --force-window=no" for headless tests
       ...(process.env.MYFLIX_MPV_EXTRA_ARGS && !process.env.MYFLIX_PACKAGED ? process.env.MYFLIX_MPV_EXTRA_ARGS.split(' ') : [])
     ]
-    this.starting = MpvProcess.start(path, args, join(tmpdir(), `myflix-mpv-${process.pid}.sock`))
+    this.uiSent = ''
+    this.starting = MpvProcess.start(path, args, mpvIpcPath(process.platform, process.pid, tmpdir()))
     try {
       const mpv = await this.starting
       this.mpv = mpv
@@ -225,20 +348,23 @@ export class PlayerController extends EventEmitter {
     }
   }
 
-  private async load(item: Playable, startAt: number): Promise<void> {
+  private async load(item: Playable, startAt: number, opts: { focus?: boolean } = {}): Promise<void> {
     this.cancelCountdown()
     this.pendingNext = null
     this.askingStillThere = false
     const prev = this.cur
     if (prev && !prev.finished) this.saveNow()
     const mpv = await this.ensureMpv()
-    this.cur = { ...item, position: startAt, duration: null, paused: false, watchedMarked: false, finished: false, introSkipped: false, introOffered: false }
+    this.cur = { ...item, position: startAt, duration: null, paused: false, watchedMarked: false, finished: false, introSkipped: false, introOffered: false, nearEnd: false }
     this.introMarkStart = null
     this.introCanSkip = false
     this.tracks = []
     this.tracksAppliedAt = Number.MAX_SAFE_INTEGER // ignore track changes until ours are applied
     mpv.set('force-media-title', `${item.title} — ${item.subtitle}`)
     mpv.set('pause', false)
+    // "all": mpv raises its window when this file loads; "open": only when the window is created
+    // (auto-play of the next episode must not steal the focus from another app).
+    mpv.set('focus-on', opts.focus ? 'all' : 'open')
     await mpv.command('loadfile', item.path, 'replace', -1, `start=${Math.max(0, Math.floor(startAt))}`)
     this.library.touchPlayed(item.target)
     this.emitState()
@@ -306,7 +432,20 @@ export class PlayerController extends EventEmitter {
       this.library.markFinished(c.target, c.duration)
     }
     this.checkIntro(pos)
+    this.checkNearEnd(pos)
     if (Date.now() - this.lastSave >= SAVE_EVERY_MS) this.saveNow()
+  }
+
+  /** Shows the "Épisode suivant" button during the last seconds of an episode. */
+  private checkNearEnd(pos: number): void {
+    const c = this.cur!
+    const near = !!c.showKey && !c.finished && !!c.duration && c.duration > 300 && c.duration - pos <= NEAR_END_SECONDS
+    if (near === c.nearEnd) return
+    c.nearEnd = near
+    if (near && c.upNext === undefined) {
+      c.upNext = this.library.adjacentEpisode(c.showKey!, { season: c.season!, episode: c.episode!, episodeEnd: c.episodeEnd }, 1) ?? null
+    }
+    this.pushUi()
   }
 
   // -------------------------------------------------------------------------
@@ -349,8 +488,7 @@ export class PlayerController extends EventEmitter {
     if (auto) {
       this.skipIntroTo(w.end, 'Générique passé')
     } else if (!c.introOffered) {
-      c.introOffered = true
-      this.mpv?.osd('Générique — appuie sur i pour le passer', Math.min(8000, Math.max(2000, (w.end - pos) * 1000)))
+      c.introOffered = true // the "Passer le générique" button is on screen (myflix_ui.lua)
     }
   }
 
@@ -468,19 +606,15 @@ export class PlayerController extends EventEmitter {
     const autoplay = this.library.getShow(c.showKey)?.prefs.autoplay !== false
     this.pendingNext = next
     if (!autoplay) {
-      mpv.osd('Lecture auto désactivée pour cette série\nEntrée ou n : épisode suivant · q : quitter', 6000)
+      this.emitState() // "Épisode suivant" card
       return
     }
     if (settings.stillWatchingAfter > 0 && this.streak >= settings.stillWatchingAfter) {
       this.askingStillThere = true
-      mpv.osd('Tu es toujours là ?\nEntrée : continuer · q : arrêter', 3_600_000)
+      this.emitState() // "Tu es toujours là ?" card
       return
     }
     this.startCountdown(next, settings.countdownSeconds)
-  }
-
-  private label(e: EpisodeItem): string {
-    return `S${pad(e.season)} · E${pad(e.episode)}${e.title ? ` — ${e.title}` : ''}`
   }
 
   private startCountdown(next: EpisodeItem, seconds: number): void {
@@ -489,6 +623,7 @@ export class PlayerController extends EventEmitter {
       return
     }
     this.countdown = seconds
+    this.countdownTotal = seconds
     const tick = (): void => {
       if (this.countdown === null) return
       if (this.countdown <= 0) {
@@ -496,8 +631,7 @@ export class PlayerController extends EventEmitter {
         void this.playNext(next, true)
         return
       }
-      this.mpv?.osd(`Épisode suivant dans ${this.countdown} s — ${this.label(next)}\nÉchap : annuler · Entrée : lancer maintenant`, 1200)
-      this.emitState()
+      this.emitState() // the card shows the countdown
       this.countdown--
     }
     tick()
@@ -550,8 +684,7 @@ export class PlayerController extends EventEmitter {
       }
       case 'esc':
         if (this.countdown !== null) {
-          this.cancelCountdown()
-          this.mpv?.osd('Lecture automatique annulée — n : épisode suivant · q : quitter', 4000)
+          this.cancelCountdown() // the card turns into an "Épisode suivant" button
         } else if (this.askingStillThere) {
           this.stop()
         } else this.mpv?.set('fullscreen', false)
@@ -564,6 +697,9 @@ export class PlayerController extends EventEmitter {
         break
       case 'intro':
         this.onIntroKey(false)
+        break
+      case 'stop':
+        this.stop()
         break
       case 'intro-mark':
         this.onIntroKey(true)

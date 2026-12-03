@@ -1,13 +1,16 @@
 import { useState } from 'react'
-import type { LibrarySnapshot } from '@shared/types'
+import type { LibrarySnapshot, MpvStatus } from '@shared/types'
 import { useApp } from '../lib/app'
 import { useMpvStatus, useSettings, useTmdbStatus, useTrashState } from '../lib/data'
 import { errorMessage } from '../lib/format'
+import { OS } from '../lib/os'
 
 export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
   const { toast, showMpvSetup } = useApp()
   const [settings, update] = useSettings()
-  const mpv = useMpvStatus()
+  const polledMpv = useMpvStatus()
+  const [chosenMpv, setMpv] = useState<MpvStatus | null>(null)
+  const mpv = chosenMpv ?? polledMpv
   const trash = useTrashState()
   const tmdb = useTmdbStatus()
   const [keyInput, setKeyInput] = useState('')
@@ -125,7 +128,7 @@ export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Eleme
           </>
         )}
         <p className="dim">
-          La clé est rangée dans le trousseau de macOS. Myflix n’envoie à TMDB que les titres à chercher, rien d’autre. Ce produit utilise l’API TMDB mais n’est ni
+          La clé est rangée {OS.keyStore}. Myflix n’envoie à TMDB que les titres à chercher, rien d’autre. Ce produit utilise l’API TMDB mais n’est ni
           approuvé ni certifié par TMDB.
         </p>
       </section>
@@ -134,7 +137,10 @@ export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Eleme
         <h2>Lecteur vidéo</h2>
         {mpv?.found ? (
           <p>
-            mpv est installé <span className="path">{mpv.path}</span>
+            mpv est installé <span className="path">{mpv.path}</span>{' '}
+            <button className="link" onClick={() => void window.myflix.chooseMpv().then(setMpv).catch((e: unknown) => toast(errorMessage(e)))}>
+              Changer
+            </button>
           </p>
         ) : (
           <div className="actions">
@@ -189,8 +195,8 @@ export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Eleme
               <span>Me demander confirmation avant de mettre à la corbeille</span>
             </label>
             <p className="dim">
-              Un fichier ne part jamais pendant sa lecture, seulement une fois l’épisode terminé, et uniquement s’il est dans un dossier de la bibliothèque. Il va dans la Corbeille
-              de macOS : rien n’est supprimé définitivement. Avec la confirmation, Myflix pose la question quand tu fermes la fenêtre de lecture.
+              Un fichier ne part jamais pendant sa lecture, seulement une fois l’épisode terminé, et uniquement s’il est dans un dossier de la bibliothèque. Il va dans {OS.trash} : rien
+              n’est supprimé définitivement. Avec la confirmation, Myflix pose la question quand tu fermes la fenêtre de lecture.
             </p>
             {trash?.undo && (
               <div className="actions">

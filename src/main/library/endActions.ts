@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { promises as fs } from 'node:fs'
-import { basename, sep } from 'node:path'
+import { basename } from 'node:path'
+import { osText } from '@shared/os'
+import { isStrictlyInside as insideStrict } from '../platform/paths'
 import type { AppSettings, EndAction, FolderProposal, TrashNotice, TrashState } from '@shared/types'
 import type { TrashedItem } from '../platform/trash'
 import type { ReleasedFile } from '../player/player'
@@ -39,8 +41,7 @@ interface UndoEntry {
 }
 
 function isStrictlyInside(child: string, parent: string): boolean {
-  const p = parent.endsWith(sep) ? parent : parent + sep
-  return child.startsWith(p) && child.length > p.length
+  return insideStrict(child, parent)
 }
 
 /**
@@ -234,7 +235,7 @@ export class EndActions extends EventEmitter {
         this.say('restored', `${capitalize(last.label)} est revenu à sa place.`)
       } else {
         await this.deps.reveal(last.item).catch(() => undefined)
-        this.say('manual', `Pour remettre ${last.label} à sa place : dans la Corbeille, clic droit dessus puis « Remettre en place ».`)
+        this.say('manual', `Pour remettre ${last.label} à sa place : dans la Corbeille, clic droit dessus puis ${osText(process.platform).restoreAction}.`)
       }
     } catch (err) {
       this.say('error', `Impossible de remettre ${last.label} à sa place : ${err instanceof Error ? err.message : 'erreur inconnue.'}`)
