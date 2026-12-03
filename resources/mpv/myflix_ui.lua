@@ -53,7 +53,7 @@ local drag = nil -- { move = fn(x), up = fn(x) }
 local preview = nil -- seconds shown on the bar while dragging
 local zones = { top = 0, bottom = 0 } -- y limits of the control bands (keep them shown when hovered)
 local click_timer = nil
-local ignore_up = false
+local ignore_up_until = 0 -- the button release that ends a double-click is not a click
 local down_at = nil
 
 -- ---------------------------------------------------------------------------
@@ -334,7 +334,7 @@ local function osd_size()
   if w and w > 0 and h and h > 0 then return w, h end
   -- no window (headless screenshot): draw at the video size
   local vp = mp.get_property_native('video-params')
-  if vp and vp.dw and vp.dh then return vp.dw, vp.dh end
+  if vp and (vp.dw or vp.w) and (vp.dh or vp.h) then return vp.dw or vp.w, vp.dh or vp.h end
   return 0, 0
 end
 
@@ -691,14 +691,22 @@ local function on_up()
     render()
     return
   end
-  if ignore_up then
-    ignore_up = false
+  if mp.get_time() < ignore_up_until then
+    ignore_up_until = 0
     pressed = nil
     return
   end
   local b = hit(x, y)
   if b then
-    if (pressed == nil or pressed == b.id) and b.fn then b.fn() end
+    if pressed == nil or pressed == b.id then
+      if b.fn then
+        b.fn()
+      elseif b.down then
+        -- a click that came without a separate "down" (e.g. a tap on a trackpad)
+        local d = b.down(x)
+        if d and d.up then d.up(x) end
+      end
+    end
   elseif menu_open then
     close_menu()
   elseif not down_at or mp.get_time() - down_at < 0.45 then -- a long press is a window drag
@@ -720,7 +728,7 @@ local function on_dbl()
     click_timer:kill()
     click_timer = nil
   end
-  ignore_up = true
+  ignore_up_until = mp.get_time() + 0.5
   mp.commandv('cycle', 'fullscreen')
 end
 
