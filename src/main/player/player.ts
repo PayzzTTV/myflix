@@ -366,6 +366,7 @@ export class PlayerController extends EventEmitter {
     // (auto-play of the next episode must not steal the focus from another app).
     mpv.set('focus-on', opts.focus ? 'all' : 'open')
     await mpv.command('loadfile', item.path, 'replace', -1, `start=${Math.max(0, Math.floor(startAt))}`)
+    if (opts.focus) this.emit('focus')
     this.library.touchPlayed(item.target)
     this.emitState()
     if (prev && prev.path !== item.path) this.release(prev)

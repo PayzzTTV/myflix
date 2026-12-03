@@ -15,7 +15,8 @@ import type {
   TrashState,
   MetaCandidate,
   TmdbStatus,
-  UpdateStatus
+  UpdateStatus,
+  AppInfo
 } from './types'
 
 /** IPC channel names (renderer -> main, invoke/handle). */
@@ -54,7 +55,8 @@ export const IPC = {
   openExternal: 'ui:open-external',
   updateStatus: 'update:status',
   updateInstall: 'update:install',
-  updateDismiss: 'update:dismiss'
+  updateDismiss: 'update:dismiss',
+  appInfo: 'app:info'
 } as const
 
 /** Events pushed from main to the renderer. */
@@ -129,6 +131,8 @@ export interface MyflixApi {
   installUpdate(): Promise<void>
   /** « Plus tard »: don't offer this version again. */
   dismissUpdate(): Promise<void>
+  /** Version, build commit and date (shown at the bottom of the settings). */
+  getAppInfo(): Promise<AppInfo>
   onTmdbStatus(cb: (s: TmdbStatus) => void): () => void
   onPlayerState(cb: (s: PlayerState) => void): () => void
   onPlayerClosed(cb: (c: PlayerClosed) => void): () => void

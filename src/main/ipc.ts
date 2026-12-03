@@ -285,6 +285,13 @@ export function registerIpc(db: DB, library: LibraryService, player: PlayerContr
     return checkUpdate(BUILD_INFO, row?.value ?? null)
   }
   ipcMain.handle(IPC.updateStatus, () => updateInfo())
+  ipcMain.handle(IPC.appInfo, () => ({
+    version: app.getVersion(),
+    commit: BUILD_INFO.commit?.slice(0, 7) ?? null,
+    dirty: BUILD_INFO.dirty,
+    builtAt: BUILD_INFO.builtAt,
+    packaged: app.isPackaged
+  }))
   ipcMain.handle(IPC.updateInstall, async () => {
     if (!updateInfo().available || !BUILD_INFO.sourceDir) throw new Error('Aucune mise à jour à installer.')
     // A .command file opens in Terminal, visible to the user, without any automation permission.

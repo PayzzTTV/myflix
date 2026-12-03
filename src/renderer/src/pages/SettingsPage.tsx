@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { LibrarySnapshot, MpvStatus } from '@shared/types'
+import { useEffect, useState } from 'react'
+import type { AppInfo, LibrarySnapshot, MpvStatus } from '@shared/types'
 import { useApp } from '../lib/app'
 import { useMpvStatus, useSettings, useTmdbStatus, useTrashState } from '../lib/data'
 import { errorMessage } from '../lib/format'
@@ -268,6 +268,24 @@ export function SettingsPage({ lib }: { lib: LibrarySnapshot }): React.JSX.Eleme
           </section>
         </>
       )}
+      <VersionLine />
     </div>
   )
+}
+
+/** Small « Myflix 0.1.0 · version 5c00b2f · 3 déc. 2026 à 01:22 » line, to know which build runs. */
+function VersionLine(): React.JSX.Element | null {
+  const [info, setInfo] = useState<AppInfo | null>(null)
+  useEffect(() => {
+    void window.myflix.getAppInfo().then(setInfo)
+  }, [])
+  if (!info) return null
+  const parts = [`Myflix ${info.version}`]
+  if (info.commit) parts.push(`version ${info.commit}${info.dirty ? ' + modifications' : ''}`)
+  if (info.builtAt) {
+    const d = new Date(info.builtAt)
+    parts.push(`construite le ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`)
+  }
+  if (!info.packaged) parts.push('mode développement')
+  return <p className="version-line">{parts.join(' · ')}</p>
 }

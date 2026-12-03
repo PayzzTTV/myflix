@@ -45,6 +45,7 @@ const api: MyflixApi = {
   getUpdateStatus: () => ipcRenderer.invoke(IPC.updateStatus),
   installUpdate: () => ipcRenderer.invoke(IPC.updateInstall),
   dismissUpdate: () => ipcRenderer.invoke(IPC.updateDismiss),
+  getAppInfo: () => ipcRenderer.invoke(IPC.appInfo),
   onTmdbStatus: (cb) => subscribe(EVENTS.tmdbStatus, cb),
   onPlayerState: (cb) => subscribe(EVENTS.playerState, cb),
   onPlayerClosed: (cb) => subscribe(EVENTS.playerClosed, cb),

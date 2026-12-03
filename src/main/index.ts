@@ -189,12 +189,19 @@ if (!app.requestSingleInstanceLock()) {
     })
     endActions.on('state', (st) => broadcast(EVENTS.trashState, st))
     player.on('released', (r) => endActions?.onReleased(r))
+    // Playback started from Myflix: step aside so the mpv window comes to the front.
+    // (macOS 14+ won't let a background app such as mpv take the focus by itself;
+    // hiding Myflix hands it over. Windows: mpv's own --focus-on does it.)
+    player.on('focus', () => {
+      if (process.platform === 'darwin') app.hide()
+    })
     player.on('closed', (c) => {
       endActions?.onPlayerClosed()
       lib.emit('changed')
       broadcast(EVENTS.playerClosed, c)
       // Back to Myflix when the mpv window closes.
       if (mainWindow) {
+        if (process.platform === 'darwin') app.show()
         if (mainWindow.isMinimized()) mainWindow.restore()
         mainWindow.show()
         app.focus({ steal: true })
@@ -252,6 +259,8 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.on('before-quit', () => player?.stop())
+  // npm run install-app closes Myflix with SIGTERM: quit cleanly so the position is saved.
+  process.on('SIGTERM', () => app.quit())
   app.on('will-quit', () => {
     library?.stopWatching()
     metadata?.stop()

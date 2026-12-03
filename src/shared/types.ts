@@ -328,3 +328,14 @@ export interface UpdateStatus {
   /** short id of the newer version */
   latest: string | null
 }
+
+/** « Version » line at the bottom of the settings. */
+export interface AppInfo {
+  version: string
+  /** short commit id, null if unknown */
+  commit: string | null
+  /** built with changes not yet committed */
+  dirty: boolean
+  builtAt: string | null
+  packaged: boolean
+}

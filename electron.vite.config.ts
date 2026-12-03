@@ -12,12 +12,22 @@ const commit = ((): string => {
   }
 })()
 
+const dirty = ((): boolean => {
+  try {
+    return execSync('git status --porcelain', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() !== ''
+  } catch {
+    return false
+  }
+})()
+
 export default defineConfig({
   main: {
     resolve: { alias: { '@shared': resolve('src/shared') } },
     define: {
       __MYFLIX_COMMIT__: JSON.stringify(commit),
-      __MYFLIX_SOURCE__: JSON.stringify(process.cwd())
+      __MYFLIX_SOURCE__: JSON.stringify(process.cwd()),
+      __MYFLIX_DIRTY__: JSON.stringify(dirty),
+      __MYFLIX_BUILT_AT__: JSON.stringify(new Date().toISOString())
     }
   },
   preload: {

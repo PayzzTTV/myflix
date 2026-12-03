@@ -367,3 +367,5 @@ select { background: var(--rideau); border: 1px solid var(--fauteuil-hi); border
 .update-text { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--penombre); }
 .update-text strong { color: var(--ecran); font-size: 15px; }
 .update-actions { display: flex; gap: 8px; }
+
+.version-line { margin: 40px 0 8px; font-size: 12px; color: var(--off); user-select: text; }
