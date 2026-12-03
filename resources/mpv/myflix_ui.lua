@@ -14,13 +14,15 @@
 -- and this script answers clicks with the same messages as the keyboard:
 --   script-message myflix intro | enter | esc | next | stop
 -- Play/pause, seeking, volume, tracks and fullscreen are plain mpv properties.
--- Nothing else: no files, no network.
+-- Previews over the progress bar: a second mpv (no window, no sound) reads one
+-- picture of the video being watched into Myflix's temporary folder ("thumbs"
+-- option), deleted when the player closes. Nothing else: no other file, no network.
 
 local mp = require 'mp'
 local utils = require 'mp.utils'
 local options = require 'mp.options'
 
-local opts = { font = '.SF NS' }
+local opts = { font = '.SF NS', thumbs = '', mpv = '' }
 options.read_options(opts, 'myflix_ui')
 
 -- colours (ASS colours are &HBBGGRR&; alpha 00 = opaque, FF = invisible)
@@ -55,6 +57,7 @@ local zones = { top = 0, bottom = 0 } -- y limits of the control bands (keep the
 local click_timer = nil
 local ignore_up_until = 0 -- the button release that ends a double-click is not a click
 local down_at = nil
+local thumb_drawn = false -- a preview was drawn by the last render
 
 -- ---------------------------------------------------------------------------
 -- drawing helpers
@@ -329,6 +332,118 @@ end
 -- layout
 -- ---------------------------------------------------------------------------
 
+-- ---------------------------------------------------------------------------
+-- previews over the progress bar
+-- ---------------------------------------------------------------------------
+
+local THUMB_ID = 7 -- overlay-add slot
+local THUMB_KEEP = 60 -- pictures kept on disk for this file (the oldest are deleted)
+local thumb = { cache = {}, order = {}, busy = false, want = nil, shown = nil, n = 0 }
+
+local function thumb_step()
+  -- one picture every 2 s for a short video, coarser for a long one (400 at most)
+  return math.max(2, math.floor((P.dur or 0) / 400))
+end
+
+local function thumb_size(s)
+  local vp = mp.get_property_native('video-params')
+  local dw, dh = vp and (vp.dw or vp.w), vp and (vp.dh or vp.h)
+  if not dw or not dh or dw <= 0 or dh <= 0 then return nil end
+  local tw = math.floor(clamp(260 * s, 160, 420) / 2) * 2
+  local th = math.floor(tw * dh / dw / 2) * 2
+  if th < 40 or th > 600 then return nil end
+  return tw, th
+end
+
+local function thumb_hide()
+  if thumb.shown then
+    mp.commandv('overlay-remove', tostring(THUMB_ID))
+    thumb.shown, thumb.where = nil, nil
+  end
+end
+
+local function thumb_reset()
+  thumb_hide()
+  for _, k in ipairs(thumb.order) do os.remove(thumb.cache[k].file) end
+  thumb.cache, thumb.order, thumb.want = {}, {}, nil
+end
+
+local function thumb_next()
+  local job = thumb.want
+  if thumb.busy or not job or thumb.cache[job.key] then return end
+  local path = mp.get_property('path')
+  if not path or path == '' then return end
+  thumb.busy = true
+  thumb.n = thumb.n + 1
+  local file = utils.join_path(opts.thumbs, string.format('%d.bgra', thumb.n))
+  local part = file .. '.part'
+  mp.command_native_async({
+    name = 'subprocess',
+    playback_only = false,
+    capture_stdout = true,
+    capture_stderr = true,
+    args = {
+      opts.mpv, '--no-config', '--load-scripts=no', '--msg-level=all=no', '--ytdl=no',
+      '--audio=no', '--sub=no', '--hwdec=no', '--vd-lavc-fast', '--vd-lavc-skiploopfilter=all',
+      '--hr-seek=no', '--start=' .. string.format('%.1f', job.t), '--frames=1',
+      '--vf=lavfi=[scale=' .. job.w .. ':' .. job.h .. ',format=bgra]',
+      '--of=rawvideo', '--ovc=rawvideo', '--o=' .. part, '--', path,
+    },
+  }, function(_, res)
+    thumb.busy = false
+    local f = io.open(part, 'rb')
+    local size = f and f:seek('end') or 0
+    if f then f:close() end
+    if res and res.status == 0 and size >= job.w * job.h * 4 and os.rename(part, file) then
+      thumb.cache[job.key] = { file = file, w = job.w, h = job.h }
+      thumb.order[#thumb.order + 1] = job.key
+      while #thumb.order > THUMB_KEEP do
+        local old = table.remove(thumb.order, 1)
+        os.remove(thumb.cache[old].file)
+        thumb.cache[old] = nil
+      end
+    else
+      os.remove(part)
+      thumb.cache[job.key] = { failed = true }
+    end
+    if render then render() end
+    thumb_next() -- the mouse moved meanwhile
+  end)
+end
+
+-- Picture at t, shown with its bottom centre at (cx, bottom). Returns its height (0: not yet).
+local function thumb_show(ass, t, cx, bottom, x_min, x_max, s)
+  if opts.thumbs == '' or opts.mpv == '' then return 0 end
+  local tw, th = thumb_size(s)
+  if not tw then return 0 end
+  local step = thumb_step()
+  local tt = math.floor(t / step) * step
+  local key = string.format('%d_%dx%d', tt, tw, th)
+  local c = thumb.cache[key]
+  if not c then
+    thumb.want = { key = key, t = tt, w = tw, h = th }
+    thumb_next()
+  end
+  if not c or c.failed then
+    -- keep the last picture while the new one is read
+    c = thumb.shown and thumb.cache[thumb.shown]
+    if not c or c.failed or c.w ~= tw or c.h ~= th then thumb_hide(); return 0 end
+    key = thumb.shown
+  end
+  local x = rnd(clamp(cx - tw / 2, x_min, x_max - tw))
+  local y = rnd(bottom - th)
+  local b = 3 * s -- white frame around the picture
+  ass[#ass + 1] = shape(rrect(x - b, y - b, tw + 2 * b, th + 2 * b, 10 * s), WHITE, 0)
+  local where = key .. '@' .. x .. ',' .. y
+  if thumb.where ~= where then
+    mp.commandv('overlay-add', tostring(THUMB_ID), tostring(x), tostring(y), c.file, '0', 'bgra',
+      tostring(c.w), tostring(c.h), tostring(c.w * 4))
+    thumb.where = where
+  end
+  thumb.shown = key
+  return th + 2 * b
+end
+
 local function osd_size()
   local w, h = mp.get_osd_size()
   if w and w > 0 and h and h > 0 then return w, h end
@@ -423,6 +538,10 @@ local function draw_controls(ass, w, h, s)
       local lx = clamp(tx - lw / 2, bx0, bx1 - lw)
       ass[#ass + 1] = shape(rrect(lx, bar_y - 26 * s - lh, lw, lh, lh / 2), WHITE, 0)
       ass[#ass + 1] = text(lx + lw / 2, bar_y - 26 * s - lh / 2, 5, 22 * s, BLACK, label, true)
+      if over and not drag and vis >= 0.5 then
+        thumb_show(ass, (tx - bx0) / (bx1 - bx0) * P.dur, tx, bar_y - 26 * s - lh - 12 * s, bx0, bx1, s)
+        thumb_drawn = true
+      end
     end
     local function at(x) return (x - bx0) / (bx1 - bx0) end
     add_hit(bx0 - 6 * s, bar_y - 16 * s, bx1 + 6 * s, bar_y + 16 * s, 'bar', nil, function(x)
@@ -599,6 +718,7 @@ end
 
 render = function()
   buttons = {}
+  thumb_drawn = false
   local w, h = osd_size()
   if w <= 0 or h <= 0 then return end
   overlay.res_x, overlay.res_y = w, h
@@ -616,6 +736,7 @@ render = function()
     draw_menu(ass, w, h, s)
   end
   fade = true
+  if not thumb_drawn then thumb_hide() end
   overlay.data = table.concat(ass, '\n')
   overlay:update()
   last_render = mp.get_time()
@@ -752,7 +873,7 @@ local function update_area()
 end
 mp.enable_key_bindings('myflix_ui', 'allow-hide-cursor+allow-vo-dragging')
 
-mp.observe_property('mouse-pos', 'native', function(_, pos)
+local function on_mouse(pos)
   if not pos then return end
   local moved = pos.x ~= mouse.x or pos.y ~= mouse.y
   mouse.x, mouse.y, mouse.inside = pos.x, pos.y, pos.hover ~= false
@@ -769,7 +890,8 @@ mp.observe_property('mouse-pos', 'native', function(_, pos)
     hover = id
     if vis > 0 then render() end
   end
-end)
+end
+mp.observe_property('mouse-pos', 'native', function(_, pos) on_mouse(pos) end)
 
 -- ---------------------------------------------------------------------------
 -- mpv state
@@ -804,6 +926,7 @@ mp.observe_property('aid', 'native', function(_, v) P.aid = v end)
 mp.observe_property('sid', 'native', function(_, v) P.sid = v end)
 
 mp.register_event('file-loaded', function()
+  thumb_reset() -- pictures of the previous file
   P.loaded = true
   preview = nil
   close_menu()
@@ -850,6 +973,10 @@ mp.register_script_message('show', function()
   show_until = mp.get_time() + 3600
   vis = 1
   render()
+end)
+-- the mouse over the video (without a window, mpv never says it is inside)
+mp.register_script_message('hover', function(x, y)
+  on_mouse({ x = tonumber(x) or 0, y = tonumber(y) or 0, hover = true })
 end)
 mp.register_script_message('menu', function()
   open_menu()

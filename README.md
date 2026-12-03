@@ -151,7 +151,7 @@ Si Myflix s'est trompé de série ou de film, ouvre sa fiche, puis **Plus… →
 Bouge la souris pour afficher les commandes ; elles disparaissent après quelques secondes de lecture :
 
 - en haut : **✕** pour revenir à Myflix, le volume, le plein écran ;
-- en bas : le titre, la barre de progression (clique ou fais glisser pour te déplacer), reculer et avancer de 10 s, pause, **Épisode suivant**, et la bulle pour choisir la piste **audio** et les **sous-titres**.
+- en bas : le titre, la barre de progression (survole-la pour voir un aperçu de la vidéo, clique ou fais glisser pour te déplacer), reculer et avancer de 10 s, pause, **Épisode suivant**, et la bulle pour choisir la piste **audio** et les **sous-titres**.
 
 Un clic sur la vidéo met en pause, un double-clic passe en plein écran, la molette règle le volume.
 

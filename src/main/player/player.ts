@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { AppSettings, EpisodeItem, IntroMarkers, PlayerClosed, PlayerState, PlayTarget, ShowPrefs } from '@shared/types'
@@ -130,6 +131,8 @@ function pad(n: number): string {
 export class PlayerController extends EventEmitter {
   private mpv: MpvProcess | null = null
   private starting: Promise<MpvProcess> | null = null
+  /** temporary folder of the progress-bar previews, deleted when the player closes */
+  private thumbDir: string | null = null
   private cur: Current | null = null
   private tracks: Track[] = []
   private tracksAppliedAt = 0
@@ -236,6 +239,11 @@ export class PlayerController extends EventEmitter {
     this.mpv?.quit()
   }
 
+  /** Myflix quits: remove the temporary previews even if mpv has not closed yet. */
+  cleanup(): void {
+    this.removeThumbs()
+  }
+
   /** Dev/test helper: raw access to the running mpv. */
   get debugMpv(): MpvProcess | null {
     return this.mpv
@@ -299,6 +307,12 @@ export class PlayerController extends EventEmitter {
     if (this.starting) return this.starting
     const path = findMpv(this.chosenMpv())
     if (!path) throw new MpvMissingError()
+    this.removeThumbs()
+    try {
+      this.thumbDir = mkdtempSync(join(tmpdir(), 'myflix-thumbs-'))
+    } catch {
+      this.thumbDir = null // no previews, the rest works
+    }
     const args = [
       '--no-config',
       '--idle=yes',
@@ -312,6 +326,8 @@ export class PlayerController extends EventEmitter {
       '--osc=no',
       '--osd-bar=no',
       `--script-opts=myflix_ui-font=${UI_FONT}`,
+      // one entry each: a path may contain commas
+      ...(this.thumbDir ? [`--script-opts-append=myflix_ui-thumbs=${this.thumbDir}`, `--script-opts-append=myflix_ui-mpv=${path}`] : []),
       `--osd-font=${UI_FONT}`,
       '--osd-color=#FFFFFF',
       '--osd-border-color=#B0000000',
@@ -822,8 +838,19 @@ export class PlayerController extends EventEmitter {
   // mpv closed (q, window closed, crash)
   // -------------------------------------------------------------------------
 
+  private removeThumbs(): void {
+    if (!this.thumbDir) return
+    try {
+      rmSync(this.thumbDir, { recursive: true, force: true })
+    } catch {
+      /* the system cleans its temporary folder */
+    }
+    this.thumbDir = null
+  }
+
   private onExit(): void {
     this.cancelCountdown()
+    this.removeThumbs()
     const c = this.cur
     if (c && !c.finished) this.saveNow()
     this.mpv = null

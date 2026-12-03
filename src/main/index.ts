@@ -265,6 +265,7 @@ if (!app.requestSingleInstanceLock()) {
   // npm run install-app closes Myflix with SIGTERM: quit cleanly so the position is saved.
   process.on('SIGTERM', () => app.quit())
   app.on('will-quit', () => {
+    player?.cleanup()
     library?.stopWatching()
     metadata?.stop()
     db?.close()

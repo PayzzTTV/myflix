@@ -46,4 +46,23 @@ describe.skipIf(!MPV)('player controls (myflix_ui.lua), clicked without a window
     expect(get('pause_after_double')).toBe('no')
     expect(results.filter((r) => r.startsWith('message='))).toEqual(['message=intro', 'message=stop'])
   }, 90_000)
+
+  it('shows a picture of the video over the progress bar, read by a second mpv', () => {
+    const video = join(dir, 'clip.mkv') // made by the test above
+    const thumbs = mkdtempSync(join(dir, 'thumbs-'))
+    const log = execFileSync(
+      MPV!,
+      ['--no-config', '--vo=null', '--ao=null', '--force-window=no', '--start=5', '--osc=no',
+        `--input-conf=${join(RES, 'input.conf')}`, `--script=${join(RES, 'myflix_ui.lua')}`,
+        `--script=${resolve(__dirname, 'fixtures/mpv-thumbs-probe.lua')}`,
+        `--script-opts=probe-thumbs=${thumbs}`, `--script-opts-append=myflix_ui-thumbs=${thumbs}`, `--script-opts-append=myflix_ui-mpv=${MPV}`, video],
+      { timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] }
+    ).toString()
+    const get = (k: string): string | undefined => log.match(new RegExp(`RESULT ${k}=(.*)`))?.[1].trim()
+    expect(get('first')).toBe('1.bgra')
+    // 1080p window: 260 x 146 pixels, 4 bytes each, nothing half written
+    expect(Number(get('first_bytes'))).toBe(260 * 146 * 4)
+    expect(get('second')).toBe('1.bgra,2.bgra')
+  }, 90_000)
 })
+

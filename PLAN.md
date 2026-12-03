@@ -21,6 +21,10 @@ Chaque étape est commitée en local. Rien n'est poussé sur GitHub et ton app n
 | 5 | Vérifications automatiques sur GitHub, mises à jour de sécurité des dépendances | Les tests tournent à chaque push ; Dependabot signale les failles. |
 | 6 | Générique de fin : « Épisode suivant » dès qu'il commence | Plus besoin d'attendre la toute fin. Chapitre « Ending », sinon comparaison du son des fins d'épisodes. |
 
+Ensuite :
+
+- **Aperçus sur la barre** : au survol de la barre de progression, une image de la vidéo à cet endroit. Un second mpv invisible lit l'image (0,2 à 0,5 s) dans un dossier temporaire, effacé à la fermeture du lecteur.
+
 ## À voir ensemble
 
 - **Clé TMDB** : tu la colles dans Réglages → Affiches et résumés.
@@ -29,6 +33,5 @@ Chaque étape est commitée en local. Rien n'est poussé sur GitHub et ton app n
 
 ## Prochains jalons proposés (dans cet ordre)
 
-1. **Aperçus sur la barre** : une petite image de la vidéo au survol de la barre de progression.
-2. **Lecture dans la fenêtre Myflix** (« tout-en-un », étape 2) : la vidéo s'affiche dans Myflix au lieu d'une fenêtre mpv. Gros jalon : il faut un module natif (libmpv) compilé pour Electron, sur Mac puis Windows.
-3. **App signée et notarisée par Apple** : plus d'avertissement au premier lancement. Demande un compte développeur Apple (99 € par an).
+1. **Lecture dans la fenêtre Myflix** (« tout-en-un », étape 2) : la vidéo s'affiche dans Myflix au lieu d'une fenêtre mpv. Gros jalon : il faut un module natif (libmpv) compilé pour Electron, sur Mac puis Windows.
+2. **App signée et notarisée par Apple** : plus d'avertissement au premier lancement. Demande un compte développeur Apple (99 € par an).
