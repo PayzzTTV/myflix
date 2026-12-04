@@ -19,6 +19,7 @@ import { loadTmdbKey } from './tmdb/key'
 import { dbMetaStore, dbResponseCache, MetadataService, readItemMetas } from './tmdb/metadata'
 import { applyDevUserData, fakeTmdb, runDevHooks } from './devHooks'
 import { osText } from '@shared/os'
+import { setFullScreenSure } from './windowFullscreen'
 
 app.setName('Myflix')
 // Local artwork cache served to the UI (a protocol handler, not a network port).
@@ -233,10 +234,13 @@ if (!app.requestSingleInstanceLock()) {
         if (place?.bounds && !w.isFullScreen()) w.setBounds(place.bounds)
         mainWindow.show()
         app.focus({ steal: true })
-        // fullscreen only works on a visible window
+        // fullscreen only works on a visible window, and may be dropped while the
+        // video leaves its own fullscreen: checked and asked again (windowFullscreen.ts)
         if (place && place.fullscreen !== w.isFullScreen()) {
           if (place.bounds && !place.fullscreen) w.once('leave-full-screen', () => !w.isDestroyed() && w.setBounds(place.bounds!))
-          w.setFullScreen(place.fullscreen)
+          void setFullScreenSure(w, place.fullscreen).then((n) => {
+            if (!app.isPackaged) console.log(`[window] fullscreen=${place.fullscreen}: ${n < 0 ? 'failed' : `${n} request(s)`}`)
+          })
         }
       }
     })

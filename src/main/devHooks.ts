@@ -16,7 +16,7 @@ import type { TrashState } from '@shared/types'
  *  MYFLIX_SMOKE_PLAY=1     headless playback scenario (use with MYFLIX_MPV_EXTRA_ARGS="--vo=null --ao=null --force-window=no")
  *  MYFLIX_SMOKE_END=1      intro markers + finished episode to the Trash + undo, on a throwaway test library
  *  MYFLIX_SMOKE_QUIT=1     plays an episode, then asks Myflix to quit (SIGTERM, like npm run install-app)
- *  MYFLIX_SMOKE_WINDOW=1   real mpv window: moved, then fullscreen and back; Myflix must come back at its place (macOS)
+ *  MYFLIX_SMOKE_WINDOW=n   real mpv window: moved, then n rounds of fullscreen and back; Myflix must come back at its place (macOS)
  */
 export function applyDevUserData(): void {
   if (!app.isPackaged && process.env.MYFLIX_USER_DATA) app.setPath('userData', process.env.MYFLIX_USER_DATA)
@@ -280,24 +280,26 @@ async function smokeWindow(library: LibraryService, player: PlayerController, wi
   player.stop()
   await done
   log('1 after moved video (expect the video window, 1200x750)')
-  // 2. fullscreen in the video
-  await play()
-  await player.debugMpv!.set('fullscreen', true)
-  await wait(3000)
-  done = closed()
-  player.stop()
-  await done
-  await wait(1000)
-  log('2 after fullscreen video (expect fullscreen=true)')
-  // 3. starts fullscreen, back to a window, moved
-  await play()
-  await player.debugMpv!.set('fullscreen', false)
-  await wait(3000)
-  await player.debugMpv!.set('geometry', '2200x1400+300+300')
-  await wait(2000)
-  done = closed()
-  player.stop()
-  await done
-  await wait(1000)
-  log('3 after window again (expect fullscreen=false, the video window, 1100x700)')
+  // 2 and 3, several rounds (MYFLIX_SMOKE_WINDOW=5): fullscreen in the video, then back to a window
+  const rounds = Math.max(1, Number(process.env.MYFLIX_SMOKE_WINDOW) || 1)
+  for (let i = 1; i <= rounds; i++) {
+    await play()
+    await player.debugMpv!.set('fullscreen', true)
+    await wait(3000)
+    let done2 = closed()
+    player.stop()
+    await done2
+    await wait(3000)
+    log(`round ${i}/2 after fullscreen video (expect fullscreen=true)`)
+    await play() // starts fullscreen, like Myflix
+    await player.debugMpv!.set('fullscreen', false)
+    await wait(3000)
+    await player.debugMpv!.set('geometry', '2200x1400+300+300')
+    await wait(2000)
+    done2 = closed()
+    player.stop()
+    await done2
+    await wait(3000)
+    log(`round ${i}/3 after window again (expect fullscreen=false, 1100x700)`)
+  }
 }
