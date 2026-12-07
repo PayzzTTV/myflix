@@ -1,7 +1,10 @@
 import type { PlayerState } from '@shared/types'
 import { formatClock } from '../lib/format'
 
-/** Thin bar at the bottom while mpv plays, so the library window reflects it. */
+/**
+ * Bar at the bottom while a video is open: shown when the user comes back to
+ * Myflix during the video (Dock, Cmd-Tab), with the way back to it.
+ */
 export function PlayerBar({ state }: { state: PlayerState }): React.JSX.Element | null {
   if (!state.active) return null
   const pct = state.duration ? Math.min(100, (state.position / state.duration) * 100) : 0
@@ -26,8 +29,11 @@ export function PlayerBar({ state }: { state: PlayerState }): React.JSX.Element 
         {formatClock(state.position)}
         {state.duration ? ` / ${formatClock(state.duration)}` : ''}
       </span>
+      <button className="btn btn-primary" onClick={() => void window.myflix.reopen()}>
+        Revenir à la vidéo
+      </button>
       <button className="btn btn-quiet" onClick={() => void window.myflix.stop()}>
-        Arrêter
+        Fermer la vidéo
       </button>
       <span className="player-progress" style={{ width: `${pct}%` }} />
     </div>

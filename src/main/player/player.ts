@@ -252,6 +252,31 @@ export class PlayerController extends EventEmitter {
     this.mpv?.quit()
   }
 
+  /**
+   * "Revenir à la vidéo": opens the video window again, at the same place in the
+   * video. Myflix cannot bring an open mpv window to the front (macOS only lets
+   * the active app activate itself), but a new mpv window comes to the front.
+   * Neither 'closed' nor 'released': the same video goes on.
+   */
+  async reopen(): Promise<void> {
+    const c = this.cur
+    const mpv = this.mpv
+    if (!c || !mpv?.alive || c.finished || this.closing) return
+    this.saveNow()
+    this.cancelCountdown()
+    mpv.removeAllListeners('event')
+    mpv.removeAllListeners('exit')
+    this.stopWatching()
+    // the new mpv uses the same socket: the old one must be gone first
+    await new Promise<void>((resolve) => {
+      mpv.once('exit', () => resolve())
+      mpv.quit()
+    })
+    if (this.mpv === mpv) this.mpv = null
+    if (this.closing) return
+    await this.load(c, c.position, { focus: true })
+  }
+
   /** Where the mpv window opens: over the Myflix window. */
   setWindowFrame(fn: () => WindowFrame | null): void {
     this.windowFrame = fn

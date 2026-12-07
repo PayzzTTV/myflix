@@ -74,9 +74,6 @@ function createWindow(): BrowserWindow {
   return win
 }
 
-/** Dialogs Myflix shows while a video plays (the window must stay in front for them). */
-let dialogsOpen = 0
-
 function broadcast(channel: string, payload?: unknown): void {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, payload)
 }
@@ -96,17 +93,12 @@ async function confirmTrash(labels: string[]): Promise<{ accepted: boolean; keep
     checkboxLabel: 'Me demander confirmation',
     checkboxChecked: true
   }
-  dialogsOpen++ // Myflix comes to the front during playback: do not step aside meanwhile
-  try {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore()
-      mainWindow.show()
-    }
-    const res = mainWindow ? await dialog.showMessageBox(mainWindow, opts) : await dialog.showMessageBox(opts)
-    return { accepted: res.response === 0, keepAsking: res.checkboxChecked }
-  } finally {
-    dialogsOpen--
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
   }
+  const res = mainWindow ? await dialog.showMessageBox(mainWindow, opts) : await dialog.showMessageBox(opts)
+  return { accepted: res.response === 0, keepAsking: res.checkboxChecked }
 }
 
 function buildMenu(): void {
@@ -215,11 +207,10 @@ if (!app.requestSingleInstanceLock()) {
     player.on('focus', () => {
       if (process.platform === 'darwin') app.hide()
     })
-    // mpv has no Dock icon nor Cmd-Tab entry (windowPlace.ts): going back to Myflix
-    // (Dock, Cmd-Tab) while a video plays means going back to the video.
-    app.on('did-become-active', () => {
-      if (process.platform === 'darwin' && pl.active && dialogsOpen === 0) app.hide()
-    })
+    // Back to Myflix (Dock, Cmd-Tab) while a video plays: Myflix shows, with its
+    // "Lecture en cours" bar (Revenir à la vidéo / Fermer la vidéo). Hiding it instead
+    // gave the front to the app used before, not to the video (macOS won't let
+    // Myflix activate mpv): Myflix flashed and vanished.
     player.on('closed', (c) => {
       endActions?.onPlayerClosed()
       lib.emit('changed')

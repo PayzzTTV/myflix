@@ -135,7 +135,7 @@ Si Myflix s'est trompé de série ou de film, ouvre sa fiche, puis **Plus… →
 
 ### Raccourcis pendant la lecture (fenêtre mpv)
 
-Sur Mac, la vidéo s'ouvre à la place de la fenêtre Myflix : même taille, même endroit, en plein écran si Myflix l'était. Elle n'a pas d'icône à part dans le Dock ni dans Cmd-Tab : pendant la lecture, revenir sur Myflix (Dock, Cmd-Tab) ramène la vidéo. Ferme-la (`q` ou le bouton ✕ en haut à gauche) pour retrouver ta bibliothèque.
+Sur Mac, la vidéo s'ouvre à la place de la fenêtre Myflix : même taille, même endroit, en plein écran si Myflix l'était. Elle n'a pas d'icône à part dans le Dock ni dans Cmd-Tab. Si tu reviens sur Myflix pendant la lecture (Dock, Cmd-Tab), la barre « Lecture en cours » en bas te propose **Revenir à la vidéo** (elle se rouvre au même endroit) ou **Fermer la vidéo**. Ferme-la (`q` ou le bouton ✕ en haut à gauche) pour retrouver ta bibliothèque ; Myflix revient alors là où était la vidéo.
 
 | Touche | Action |
 | --- | --- |

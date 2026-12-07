@@ -237,6 +237,7 @@ export function registerIpc(db: DB, library: LibraryService, player: PlayerContr
   })
   ipcMain.handle(IPC.stop, () => player.stop())
   ipcMain.handle(IPC.skipIntro, () => player.skipIntro())
+  ipcMain.handle(IPC.reopen, () => player.reopen())
   ipcMain.handle(IPC.trashState, () => endActions.state)
   ipcMain.handle(IPC.trashUndo, () => endActions.undo())
   ipcMain.handle(IPC.trashDismiss, () => endActions.dismissNotice())

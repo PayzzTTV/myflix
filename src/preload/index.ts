@@ -30,6 +30,7 @@ const api: MyflixApi = {
   platform: process.platform,
   contextMenu: (items) => ipcRenderer.invoke(IPC.contextMenu, items),
   skipIntro: () => ipcRenderer.invoke(IPC.skipIntro),
+  reopen: () => ipcRenderer.invoke(IPC.reopen),
   getTrashState: () => ipcRenderer.invoke(IPC.trashState),
   undoTrash: () => ipcRenderer.invoke(IPC.trashUndo),
   answerFolder: (id, trash) => ipcRenderer.invoke(IPC.trashFolder, id, trash),

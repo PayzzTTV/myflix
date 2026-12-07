@@ -1,5 +1,6 @@
 import { app, dialog, type BrowserWindow } from 'electron'
 import { writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { foldersFromPicks, type LibraryService } from './library/service'
 import type { PlayerController } from './player/player'
 import type { EndActions } from './library/endActions'
@@ -16,6 +17,7 @@ import type { TrashState } from '@shared/types'
  *  MYFLIX_SMOKE_PLAY=1     headless playback scenario (use with MYFLIX_MPV_EXTRA_ARGS="--vo=null --ao=null --force-window=no")
  *  MYFLIX_SMOKE_END=1      intro markers + finished episode to the Trash + undo, on a throwaway test library
  *  MYFLIX_SMOKE_QUIT=1     plays an episode, then asks Myflix to quit (SIGTERM, like npm run install-app)
+ *  MYFLIX_SMOKE_CMDTAB=n   real mpv window: another app in front, then back to Myflix (like Cmd-Tab) n times; the video must come back in front (macOS)
  *  MYFLIX_SMOKE_WINDOW=n   real mpv window: moved, then n rounds of fullscreen and back; Myflix must come back at its place (macOS)
  */
 export function applyDevUserData(): void {
@@ -72,6 +74,11 @@ export async function runDevHooks(win: BrowserWindow, library: LibraryService, p
     }
     console.log('[smoke] playing, now SIGTERM')
     process.kill(process.pid, 'SIGTERM')
+    return
+  }
+  if (process.env.MYFLIX_SMOKE_CMDTAB) {
+    await smokeCmdTab(library, player, win).catch((e: unknown) => console.error('[smoke] failed', e))
+    app.quit()
     return
   }
   if (process.env.MYFLIX_SMOKE_WINDOW) {
@@ -302,4 +309,50 @@ async function smokeWindow(library: LibraryService, player: PlayerController, wi
     await wait(3000)
     log(`round ${i}/3 after window again (expect fullscreen=false, 1100x700)`)
   }
+}
+
+/** Name of the app in front (lsappinfo: no permission needed). */
+function frontApp(): string {
+  try {
+    const asn = execFileSync('/usr/bin/lsappinfo', ['front']).toString().trim()
+    const info = execFileSync('/usr/bin/lsappinfo', ['info', '-only', 'name', asn]).toString()
+    return /"([^"]*)"/.exec(info)?.[1] ?? info.trim()
+  } catch {
+    return '?'
+  }
+}
+
+/** Back to Myflix from another app while a video plays: the video must be in front. */
+async function smokeCmdTab(library: LibraryService, player: PlayerController, win: BrowserWindow): Promise<void> {
+  await library.rescan()
+  for (let i = 0; i < 40 && !library.getSnapshot().shows.length; i++) await wait(250)
+  const show = library.getSnapshot().shows[0]
+  const ep = show && library.getShow(show.key)!.episodes.find((e) => e.available)
+  if (!ep) throw new Error('no episode')
+  await player.play({ kind: 'episode', episodeId: ep.id }, { fromStart: true })
+  await wait(3000)
+  player.debugMpv!.set('pause', true)
+  console.log(`[smoke] playing: front=${frontApp()}`)
+  let closedOrReleased = 0
+  player.on('closed', () => closedOrReleased++)
+  player.on('released', () => closedOrReleased++)
+  const rounds = Math.max(1, Number(process.env.MYFLIX_SMOKE_CMDTAB) || 1)
+  for (let i = 1; i <= rounds; i++) {
+    execFileSync('/usr/bin/open', ['-a', 'Finder'])
+    await wait(1500)
+    const before = frontApp()
+    app.focus({ steal: true }) // like Cmd-Tab to Myflix
+    await wait(2000)
+    console.log(`[smoke] round ${i}: before=${before} after=${frontApp()} active=${player.active} (expect Myflix, video still open)`)
+    if (i === 1 && process.env.MYFLIX_SMOKE_SHOT) writeFileSync(process.env.MYFLIX_SMOKE_SHOT, (await win.webContents.capturePage()).toPNG())
+    const pid = player.debugMpv?.pid
+    const pos = player.state.position
+    await player.reopen() // "Revenir à la vidéo"
+    await wait(3000)
+    console.log(`[smoke] round ${i}: reopened front=${frontApp()} newMpv=${player.debugMpv?.pid !== pid} pos ${pos.toFixed(1)} -> ${player.state.position.toFixed(1)} closed/released=${closedOrReleased} (expect mpv, true, about the same, 0)`)
+    player.debugMpv!.set('pause', true)
+  }
+  const done = new Promise((r) => player.once('closed', r))
+  player.stop()
+  await done
 }

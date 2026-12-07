@@ -42,6 +42,7 @@ export const IPC = {
   mpvChoose: 'mpv:choose',
   contextMenu: 'ui:context-menu',
   skipIntro: 'player:skip-intro',
+  reopen: 'player:reopen',
   trashState: 'trash:state',
   trashUndo: 'trash:undo',
   trashFolder: 'trash:folder',
@@ -107,6 +108,8 @@ export interface MyflixApi {
   contextMenu(items: ContextMenuItem[]): Promise<string | null>
   /** Same as the "i" key in mpv: skips the intro when inside it. */
   skipIntro(): Promise<void>
+  /** Brings the video back in front (reopens its window at the same place in the video). */
+  reopen(): Promise<void>
   getTrashState(): Promise<TrashState>
   /** Puts back the last file moved to the Trash by Myflix. */
   undoTrash(): Promise<void>
