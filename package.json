@@ -24,7 +24,7 @@
     "dist:win": "electron-vite build && electron-builder --win --x64"
   },
   "dependencies": {
-    "@tanstack/react-virtual": "^3.14.31",
+    "@tanstack/react-virtual": "^3.14.32",
     "better-sqlite3": "^13.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
